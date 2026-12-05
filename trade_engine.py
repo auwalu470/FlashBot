@@ -1,6 +1,5 @@
 import os
-from sol_trade_sdk import TradingClient, TradeConfig, SwqosConfig, SwqosRegion
-from sol_trade_sdk.types import TradeTokenType, SimpleBuyParams, SimpleSellParams
+from sol_trade_sdk import TradingClient, TradeConfig, SwqosConfig, SwqosRegion, TradeTokenType, SimpleBuyParams, SimpleSellParams
 from settings_manager import get_settings
 
 _client: TradingClient | None = None
