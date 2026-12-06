@@ -50,3 +50,33 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=get_main_menu_keyboard(), 
         parse_mode=ParseMode.MARKDOWN
     )
+async def referral_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    from fee_manager import get_pending_rewards, get_referral_count, get_total_rewards
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    from telegram.constants import ParseMode
+    
+    user_id = update.effective_user.id if update.effective_user else update.callback_query.from_user.id
+    
+    # Samun link din gayyata
+    link = f"https://t.me/{context.bot.username}?start=ref_{user_id}"
+    
+    # Samun bayanan da muka tanada a database
+    count = await get_referral_count(user_id)
+    total = await get_total_rewards(user_id)
+    pending = await get_pending_rewards(user_id)
+
+    text = (
+        f"🎁 **Your Referral Link**\n"
+        f"`{link}`\n\n"
+        f"👥 Referred users: **{count}**\n"
+        f"💰 Total earned: **${total:.2f}**\n"
+        f"⏳ Pending: **${pending:.2f}**\n\n"
+        f"Earn **20%** of every trading fee from your referrals."
+    )
+    keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
+    
+    if update.callback_query:
+        await update.callback_query.answer()
+        await update.callback_query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    else:
+        await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
