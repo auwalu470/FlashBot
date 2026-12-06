@@ -1,6 +1,7 @@
 import os
 import logging
 import threading
+import asyncio
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ConversationHandler, MessageHandler, filters
 
@@ -111,7 +112,9 @@ def main():
         query = update.callback_query
         await query.answer()
         await query.message.reply_text("Menu:", reply_markup=get_main_menu_keyboard())
-    
+        
+    app.add_handler(CallbackQueryHandler(back_to_menu, pattern="^back$"))
+
     # 3. Features
     app.add_handler(CallbackQueryHandler(sell_menu, pattern="^sell$"))
     app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
@@ -135,6 +138,14 @@ def main():
     threading.Thread(target=run_health_server, daemon=True).start()
     
     logger.info("FlashBot is starting polling...")
+    
+    # Gyaran matsalar Event Loop na Python 3.14
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        
     app.run_polling()
 
 if __name__ == "__main__":
