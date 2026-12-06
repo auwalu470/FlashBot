@@ -4,6 +4,7 @@ import threading
 import asyncio
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ConversationHandler, MessageHandler, filters
+from settings_handlers import settings_command, toggle_daily, slip_menu, set_slip_preset, priority_fee_menu, set_pf_preset, toggle_auto_slippage
 
 from config import DB_PATH
 from keyboards import get_main_menu_keyboard
@@ -131,6 +132,13 @@ def main():
     app.add_handler(CallbackQueryHandler(referral_command, pattern="^referral$"))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CallbackQueryHandler(help_cmd, pattern="^help$"))
+    app.add_handler(CallbackQueryHandler(settings_command, pattern="^settings$"))
+    app.add_handler(CallbackQueryHandler(slip_menu, pattern="^slip_menu$"))
+    app.add_handler(CallbackQueryHandler(set_slip_preset, pattern="^set_slip_"))
+    app.add_handler(CallbackQueryHandler(priority_fee_menu, pattern="^priority_fee_menu$"))
+    app.add_handler(CallbackQueryHandler(set_pf_preset, pattern="^set_pf_"))
+    app.add_handler(CallbackQueryHandler(toggle_auto_slippage, pattern="^toggle_auto_slippage$"))
+    app.add_handler(CallbackQueryHandler(toggle_daily, pattern="^toggle_daily_summary$")) 
     
     # 4. Daily Summary Job (Run at 08:00 UTC)
     if app.job_queue:
