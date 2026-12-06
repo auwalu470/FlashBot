@@ -4,7 +4,6 @@ import threading
 import asyncio
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ConversationHandler, MessageHandler, filters
-from settings_handlers import settings_command, toggle_daily, slip_menu, set_slip_preset, priority_fee_menu, set_pf_preset, toggle_auto_slippage
 
 from config import DB_PATH
 from keyboards import get_main_menu_keyboard
@@ -23,8 +22,15 @@ from notification_service import set_bot
 
 # Handlers
 from info_handlers import start_cmd, help_cmd, referral_command
-from fund_handlers import fund_menu, fund_deposit, fund_transfer_start, fund_transfer_addr, fund_transfer_amt, AWAIT_TRANSFER_ADDRESS, AWAIT_TRANSFER_AMOUNT
-from settings_handlers import settings_command, toggle_daily
+from fund_handlers import (
+    fund_menu, fund_deposit, 
+    fund_transfer_start, fund_transfer_addr, fund_transfer_amt, 
+    fund_withdraw_start, withdraw_pick_asset, withdraw_receive_address, withdraw_receive_amount,
+    fund_cancel,
+    AWAIT_TRANSFER_ADDRESS, AWAIT_TRANSFER_AMOUNT,
+    AWAIT_WITHDRAW_ASSET, AWAIT_WITHDRAW_ADDRESS, AWAIT_WITHDRAW_AMOUNT
+)
+from settings_handlers import settings_command, toggle_daily, slip_menu, set_slip_preset, priority_fee_menu, set_pf_preset, toggle_auto_slippage
 from buy_sell_handlers import buy_menu, buy_get_mint, buy_execute, sell_menu, AWAIT_BUY_MINT, AWAIT_BUY_AMOUNT
 from position_handlers import positions_command
 from limit_order_handlers import limits_command
@@ -57,7 +63,6 @@ def run_health_server():
 # APPLICATION SETUP
 # ==========================================
 async def post_init(app):
-    # Initialize all databases
     await init_fee_db()
     await init_extended_db()
     await init_security_db()
@@ -66,10 +71,8 @@ async def post_init(app):
     await init_alerts_db()
     await init_whale_db()
     
-    # Set bot for notifications
     set_bot(app.bot)
     
-    # Start Background Engines
     await limit_engine.start()
     await alert_engine.start()
     await whale_engine.start()
@@ -92,14 +95,26 @@ def main():
         },
         fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)]
     )
+    
+    # An sabunta wannan fund_conv din don karɓar Transfer da Withdraw
     fund_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(fund_transfer_start, pattern="^fund_transfer$")],
+        entry_points=[
+            CallbackQueryHandler(fund_transfer_start, pattern="^fund_transfer$"),
+            CallbackQueryHandler(fund_withdraw_start, pattern="^fund_withdraw$")
+        ],
         states={
             AWAIT_TRANSFER_ADDRESS: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_transfer_addr)],
             AWAIT_TRANSFER_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_transfer_amt)],
+            AWAIT_WITHDRAW_ASSET: [CallbackQueryHandler(withdraw_pick_asset, pattern="^wd_")],
+            AWAIT_WITHDRAW_ADDRESS: [MessageHandler(filters.TEXT & ~filters.COMMAND, withdraw_receive_address)],
+            AWAIT_WITHDRAW_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, withdraw_receive_amount)],
         },
-        fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)]
+        fallbacks=[
+            CommandHandler("cancel", fund_cancel),
+            CallbackQueryHandler(fund_menu, pattern="^fund_menu$")
+        ]
     )
+    
     app.add_handler(buy_conv)
     app.add_handler(fund_conv)
 
@@ -108,7 +123,6 @@ def main():
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CallbackQueryHandler(start_cmd, pattern="^refresh_dashboard$"))
     
-    # Handle "Back" button to show menu again
     async def back_to_menu(update, context):
         query = update.callback_query
         await query.answer()
@@ -116,22 +130,13 @@ def main():
         
     app.add_handler(CallbackQueryHandler(back_to_menu, pattern="^back$"))
 
-    # 3. Features
+    # 3. Features (An tsaftace duk wanda ya maimaita)
     app.add_handler(CallbackQueryHandler(sell_menu, pattern="^sell$"))
     app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
     app.add_handler(CallbackQueryHandler(fund_menu, pattern="^fund_menu$"))
     app.add_handler(CallbackQueryHandler(fund_deposit, pattern="^fund_deposit$"))
-    app.add_handler(CallbackQueryHandler(settings_command, pattern="^settings$"))
-    app.add_handler(CallbackQueryHandler(toggle_daily, pattern="^toggle_daily$"))
-    app.add_handler(CallbackQueryHandler(limits_command, pattern="^active_orders$"))
-    app.add_handler(CallbackQueryHandler(history_command, pattern="^history$"))
-    app.add_handler(CallbackQueryHandler(scan_trending, pattern="^scanner_menu$"))
-    app.add_handler(CallbackQueryHandler(copy_trade_menu, pattern="^copy_trade_menu$"))
-    app.add_handler(CallbackQueryHandler(auto_trade_menu, pattern="^auto_trade_menu$"))
-    app.add_handler(CallbackQueryHandler(tracker_menu, pattern="^tracker$"))
-    app.add_handler(CallbackQueryHandler(referral_command, pattern="^referral$"))
-    app.add_handler(CommandHandler("help", help_cmd))
-    app.add_handler(CallbackQueryHandler(help_cmd, pattern="^help$"))
+    
+    # Settings Handlers
     app.add_handler(CallbackQueryHandler(settings_command, pattern="^settings$"))
     app.add_handler(CallbackQueryHandler(slip_menu, pattern="^slip_menu$"))
     app.add_handler(CallbackQueryHandler(set_slip_preset, pattern="^set_slip_"))
@@ -139,6 +144,18 @@ def main():
     app.add_handler(CallbackQueryHandler(set_pf_preset, pattern="^set_pf_"))
     app.add_handler(CallbackQueryHandler(toggle_auto_slippage, pattern="^toggle_auto_slippage$"))
     app.add_handler(CallbackQueryHandler(toggle_daily, pattern="^toggle_daily_summary$")) 
+
+    # Sauran Features
+    app.add_handler(CallbackQueryHandler(limits_command, pattern="^active_orders$"))
+    app.add_handler(CallbackQueryHandler(history_command, pattern="^history$"))
+    app.add_handler(CallbackQueryHandler(scan_trending, pattern="^scanner_menu$"))
+    app.add_handler(CallbackQueryHandler(copy_trade_menu, pattern="^copy_trade_menu$"))
+    app.add_handler(CallbackQueryHandler(auto_trade_menu, pattern="^auto_trade_menu$"))
+    app.add_handler(CallbackQueryHandler(tracker_menu, pattern="^tracker$"))
+    
+    # Info Handlers
+    app.add_handler(CallbackQueryHandler(referral_command, pattern="^referral$"))
+    app.add_handler(CallbackQueryHandler(help_cmd, pattern="^help$"))
     
     # 4. Daily Summary Job (Run at 08:00 UTC)
     if app.job_queue:
@@ -150,7 +167,6 @@ def main():
     
     logger.info("FlashBot is starting polling...")
     
-    # Gyaran matsalar Event Loop na Python 3.14
     try:
         loop = asyncio.get_event_loop()
     except RuntimeError:
