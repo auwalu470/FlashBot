@@ -14,6 +14,10 @@ async def scan_trending(update: Update, context: ContextTypes.DEFAULT_TYPE):
             sym = p.get("baseToken", {}).get("symbol", "UNK")
             price = float(p.get("priceUsd", 0))
             text += f"**{sym}**: `${price:.6f}`\n"
-        await query.edit_message_text(text, parse_mode=ParseMode.MARKDOWN)
+            
+        # Saka maballin Baya
+        keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
+        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     except Exception:
-        await query.edit_message_text("❌ Scanner failed.")
+        keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
+        await query.edit_message_text("❌ Scanner failed.", reply_markup=InlineKeyboardMarkup(keyboard))
