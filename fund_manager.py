@@ -5,8 +5,8 @@ from solana.rpc.async_api import AsyncClient
 from solana.rpc.commitment import Confirmed
 from solders.keypair import Keypair
 from solders.pubkey import Pubkey as PublicKey
-from solana.transaction import Transaction
-from solana.system_program import transfer as sol_transfer, TransferParams
+from solders.transaction import Transaction
+from solders.message import Message
 from spl.token.instructions import transfer_checked, get_associated_token_address
 from spl.token.constants import TOKEN_PROGRAM_ID
 
@@ -47,12 +47,15 @@ async def transfer_usdc(user_id: int, to_wallet: str, amount_usdc: float) -> dic
 
     async with AsyncClient(SOLANA_RPC_URL, commitment=Confirmed) as client:
         ix = transfer_checked(program_id=TOKEN_PROGRAM_ID, source=sender_ata, mint=usdc_mint, destination=recipient_ata, owner=keypair.pubkey(), amount=amount_raw, decimals=6)
-        tx = Transaction().add(ix)
-        tx.recent_blockhash = (await client.get_latest_blockhash()).value.blockhash
-        tx.sign(keypair)
+        
+        blockhash = (await client.get_latest_blockhash()).value.blockhash
+        msg = Message.new_with_blockhash([ix], keypair.pubkey(), blockhash)
+        tx = Transaction.new_unsigned(msg)
+        tx.sign([keypair], blockhash)
+        
         try:
-            res = await client.send_transaction(tx, keypair)
-            return {"success": True, "signature": res.value}
+            res = await client.send_transaction(tx)
+            return {"success": True, "signature": str(res.value)}
         except Exception as e:
             return {"success": False, "error": str(e)}
 
