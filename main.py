@@ -129,7 +129,7 @@ def main():
     app.add_handler(CallbackQueryHandler(auto_trade_menu, pattern="^auto_trade_menu$"))
     app.add_handler(CallbackQueryHandler(tracker_menu, pattern="^tracker$"))
     app.add_handler(CallbackQueryHandler(referral_command, pattern="^referral$"))
- 
+    
     # 4. Daily Summary Job (Run at 08:00 UTC)
     if app.job_queue:
         import datetime
