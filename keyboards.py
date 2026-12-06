@@ -2,40 +2,40 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 def get_main_menu_keyboard() -> InlineKeyboardMarkup:
     keyboard = [
-        # Layi na 1
+        # Layi na 1 (Daidai tsayi)
         [
-            InlineKeyboardButton("💱 Trade", callback_data="trade_menu"),
-            InlineKeyboardButton("💼 Positions", callback_data="positions"),
+            InlineKeyboardButton("💱 Trade / Swap", callback_data="trade_menu"),
+            InlineKeyboardButton("💼 My Positions", callback_data="positions"),
         ],
-        # Layi na 2
+        # Layi na 2 (Daidai tsayi)
         [
             InlineKeyboardButton("⏳ Active Orders", callback_data="active_orders"),
-            InlineKeyboardButton("💰 Fund", callback_data="fund_menu"),
+            InlineKeyboardButton("💰 Fund Wallet", callback_data="fund_menu"),
         ],
-        # Layi na 3
+        # Layi na 3 (Daidai tsayi)
         [
             InlineKeyboardButton("⚙️ Settings", callback_data="settings"),
-            InlineKeyboardButton("🔍 Scanner", callback_data="scanner_menu"),
+            InlineKeyboardButton("🔍 Token Scanner", callback_data="scanner_menu"),
         ],
-        # Layi na 4
+        # Layi na 4 (Daidai tsayi)
         [
             InlineKeyboardButton("🔔 Price Alerts", callback_data="alerts"),
-            InlineKeyboardButton("🐋 Tracker", callback_data="tracker"),
+            InlineKeyboardButton("🐋 Whale Tracker", callback_data="tracker"),
         ],
-        # Layi na 5
+        # Layi na 5 (Daidai tsayi)
         [
-            InlineKeyboardButton("🤖 Auto Trade", callback_data="auto_trade_menu"),
-            InlineKeyboardButton("🪞 Copy Trade", callback_data="copy_trade_menu"),
+            InlineKeyboardButton("🤖 Auto Trading", callback_data="auto_trade_menu"),
+            InlineKeyboardButton("🪞 Copy Trading", callback_data="copy_trade_menu"),
         ],
-        # Layi na 6
+        # Layi na 6 (Daidai tsayi)
         [
-            InlineKeyboardButton("📜 History", callback_data="history"),
-            InlineKeyboardButton("🆘 Help", callback_data="help"),
+            InlineKeyboardButton("📜 Trade History", callback_data="history"),
+            InlineKeyboardButton("🆘 Help Center", callback_data="help"),
         ],
-        # Layi na 7
+        # Layi na 7 (Daidai tsayi)
         [
-            InlineKeyboardButton("🎁 Rewards", callback_data="referral"),
-            InlineKeyboardButton("🔄 Refresh", callback_data="refresh_dashboard"),
+            InlineKeyboardButton("🎁 Earn Rewards", callback_data="referral"),
+            InlineKeyboardButton("🔄 Refresh Page", callback_data="refresh_dashboard"),
         ]
     ]
     return InlineKeyboardMarkup(keyboard)
