@@ -1,3 +1,5 @@
+import aiosqlite
+from config import DB_PATH
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
@@ -7,7 +9,7 @@ AWAIT_CUSTOM_SLIPPAGE = 1
 AWAIT_CUSTOM_PRIORITY_FEE = 2
 
 async def settings_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user_id = update.effective_user.id
+    user_id = update.effective_user.id if update.effective_user else update.callback_query.from_user.id
     settings = await get_settings(user_id)
     keyboard = [
         [InlineKeyboardButton(f"📊 Buy/Sell Slippage: {bps_to_percent(settings.slippage_bps)}", callback_data="slip_menu")],
@@ -76,3 +78,11 @@ async def set_pf_preset(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 async def cancel_custom(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     await update.message.reply_text("❌ Cancelled.")
     return ConversationHandler.END
+
+async def toggle_daily(update, context):
+    query = update.callback_query
+    await query.answer()
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("UPDATE user_settings SET daily_summary = NOT daily_summary WHERE telegram_id = ?", (query.from_user.id,))
+        await db.commit()
+    await settings_command(update, context)
