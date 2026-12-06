@@ -22,7 +22,7 @@ from notification_service import set_bot
 # Handlers
 from info_handlers import start_cmd, help_cmd
 from fund_handlers import fund_menu, fund_deposit, fund_transfer_start, fund_transfer_addr, fund_transfer_amt, AWAIT_TRANSFER_ADDRESS, AWAIT_TRANSFER_AMOUNT
-from settings_handlers import settings_menu, toggle_daily
+from settings_handlers import settings_command, toggle_daily
 from buy_sell_handlers import buy_menu, buy_get_mint, buy_execute, sell_menu, AWAIT_BUY_MINT, AWAIT_BUY_AMOUNT
 from position_handlers import positions_command
 from limit_order_handlers import limits_command
@@ -112,7 +112,7 @@ def main():
         await query.answer()
         await query.message.reply_text("Menu:", reply_markup=get_main_menu_keyboard())
         
-    app.add_handler(CallbackQueryHandler(back_to_menu, pattern="^back$"))
+    app.add_handler(CallbackQueryHandler(settings_command, pattern="^settings$"))
 
     # 3. Features
     app.add_handler(CallbackQueryHandler(sell_menu, pattern="^sell$"))
