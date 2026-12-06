@@ -1,3 +1,10 @@
+from wallet_handlers import (
+    wallet_menu, wallet_import_start, wallet_import_save, 
+    wallet_set_pin_start, wallet_set_pin_save, 
+    wallet_export_start, wallet_export_verify, cancel_wallet,
+    AWAIT_IMPORT_KEY, AWAIT_SET_PIN, AWAIT_VERIFY_PIN_EXPORT
+)
+from fund_handlers import fund_verify_pin, AWAIT_FUND_PIN
 import os
 import logging
 import threading
@@ -114,7 +121,34 @@ def main():
             CallbackQueryHandler(fund_menu, pattern="^fund_menu$")
         ]
     )
-    
+    wallet_conv = ConversationHandler(
+    entry_points=[
+        CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
+        CallbackQueryHandler(wallet_set_pin_start, pattern="^wallet_set_pin$"),
+        CallbackQueryHandler(wallet_export_start, pattern="^wallet_export$"),
+    ],
+    states={
+        AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_save)],
+        AWAIT_SET_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_set_pin_save)],
+        AWAIT_VERIFY_PIN_EXPORT: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_export_verify)],
+    },
+    fallbacks=[CommandHandler("cancel", cancel_wallet)]
+)
+    wallet_conv = ConversationHandler(
+    entry_points=[
+        CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
+        CallbackQueryHandler(wallet_set_pin_start, pattern="^wallet_set_pin$"),
+        CallbackQueryHandler(wallet_export_start, pattern="^wallet_export$"),
+    ],
+    states={
+        
+        AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_save)],
+        AWAIT_SET_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_set_pin_save)],
+        AWAIT_VERIFY_PIN_EXPORT: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_export_verify)],
+    },
+    fallbacks=[CommandHandler("cancel", cancel_wallet)]
+)
+    app.add_handler(wallet_conv)
     app.add_handler(buy_conv)
     app.add_handler(fund_conv)
 
@@ -135,7 +169,7 @@ def main():
     app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
     app.add_handler(CallbackQueryHandler(fund_menu, pattern="^fund_menu$"))
     app.add_handler(CallbackQueryHandler(fund_deposit, pattern="^fund_deposit$"))
-    
+    app.add_handler(CallbackQueryHandler(wallet_menu, pattern="^wallet_menu$"))
     # Settings Handlers
     app.add_handler(CallbackQueryHandler(settings_command, pattern="^settings$"))
     app.add_handler(CallbackQueryHandler(slip_menu, pattern="^slip_menu$"))
