@@ -3,10 +3,11 @@ from io import BytesIO
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
-from fund_manager import get_balances, transfer_usdc, is_valid_wallet
+from fund_manager import get_balances, transfer_usdc, transfer_sol, is_valid_wallet
 from security import require_pin
 
 AWAIT_TRANSFER_ADDRESS, AWAIT_TRANSFER_AMOUNT = 200, 201
+AWAIT_WITHDRAW_ASSET, AWAIT_WITHDRAW_ADDRESS, AWAIT_WITHDRAW_AMOUNT = 202, 203, 204
 
 async def fund_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -25,6 +26,7 @@ async def fund_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     keyboard = [
         [InlineKeyboardButton("📥 Deposit", callback_data="fund_deposit"), InlineKeyboardButton("💸 Transfer", callback_data="fund_transfer")],
+        [InlineKeyboardButton("⬆️ Withdraw", callback_data="fund_withdraw")],
         [InlineKeyboardButton("⬅️ Back", callback_data="back")]
     ]
     await edit(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
@@ -42,6 +44,7 @@ async def fund_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.message.reply_photo(photo=buf, caption=f"📥 **Deposit**\n\nSend SOL or USDC to:\n`{bal['wallet']}`", parse_mode=ParseMode.MARKDOWN)
     await query.message.delete()
 
+# ================= TRANSFER =================
 async def fund_transfer_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query; await query.answer()
     if not await require_pin(update, context): return ConversationHandler.END
@@ -63,3 +66,60 @@ async def fund_transfer_amt(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if res["success"]: await update.message.reply_text(f"✅ **Sent ${amount:.2f} USDC!**\n[View on Solscan](https://solscan.io/tx/{res['signature']})", parse_mode=ParseMode.MARKDOWN)
     else: await update.message.reply_text(f"❌ Failed: `{res['error']}`", parse_mode=ParseMode.MARKDOWN)
     context.user_data.clear(); return ConversationHandler.END
+
+# ================= WITHDRAW =================
+async def fund_withdraw_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query; await query.answer()
+    if not await require_pin(update, context): return ConversationHandler.END
+    
+    keyboard = [
+        [InlineKeyboardButton("💵 USDC", callback_data="wd_usdc"), InlineKeyboardButton("◎ SOL", callback_data="wd_sol")],
+        [InlineKeyboardButton("❌ Cancel", callback_data="fund_menu")]
+    ]
+    await query.edit_message_text("⬆️ **Withdraw**\n\nSelect the asset to withdraw:", reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    return AWAIT_WITHDRAW_ASSET
+
+async def withdraw_pick_asset(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query; await query.answer()
+    asset = query.data.replace("wd_", "")
+    context.user_data["wd_asset"] = asset
+    
+    await query.edit_message_text(f"⬆️ Withdrawing **{asset.upper()}**\n\nSend the **destination wallet address**:\n\n/cancel to abort.")
+    return AWAIT_WITHDRAW_ADDRESS
+
+async def withdraw_receive_address(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    addr = update.message.text.strip()
+    if not is_valid_wallet(addr): return await update.message.reply_text("❌ Invalid address. Try again:") or AWAIT_WITHDRAW_ADDRESS
+    
+    context.user_data["wd_addr"] = addr
+    asset = context.user_data["wd_asset"]
+    await update.message.reply_text(f"Send the **amount of {asset.upper()}**:")
+    return AWAIT_WITHDRAW_AMOUNT
+
+async def withdraw_receive_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    try: amount = float(update.message.text.strip())
+    except ValueError: return await update.message.reply_text("❌ Enter a valid number.") or AWAIT_WITHDRAW_AMOUNT
+    
+    uid = update.effective_user.id
+    asset = context.user_data["wd_asset"]
+    addr = context.user_data["wd_addr"]
+    
+    await update.message.reply_text("⏳ Processing withdrawal...")
+    
+    if asset == "usdc":
+        res = await transfer_usdc(uid, addr, amount)
+    else:
+        res = await transfer_sol(uid, addr, amount)
+        
+    if res["success"]:
+        await update.message.reply_text(f"✅ **Successfully sent {amount:g} {asset.upper()}**\n[View on Solscan](https://solscan.io/tx/{res['signature']})", parse_mode=ParseMode.MARKDOWN)
+    else:
+        await update.message.reply_text(f"❌ Failed: `{res['error']}`", parse_mode=ParseMode.MARKDOWN)
+        
+    context.user_data.clear()
+    return ConversationHandler.END
+
+async def fund_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    context.user_data.clear()
+    await update.message.reply_text("❌ Cancelled.")
+    return ConversationHandler.END
