@@ -10,14 +10,14 @@ AWAIT_CUSTOM_PRIORITY_FEE = 2
 
 async def settings_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user_id = update.effective_user.id if update.effective_user else update.callback_query.from_user.id
-    settings = await get_settings(user_id)
     keyboard = [
-        [InlineKeyboardButton(f"📊 Buy/Sell Slippage: {bps_to_percent(settings.slippage_bps)}", callback_data="slip_menu")],
-        [InlineKeyboardButton(f"🛑 Stop-Loss Slippage: {bps_to_percent(settings.sl_slippage_bps)}", callback_data="sl_slip_menu")],
-        [InlineKeyboardButton(f"⛽ Priority Fee: {settings.priority_fee_lamports:,} lamports", callback_data="priority_fee_menu")],
-        [InlineKeyboardButton(f"🤖 Auto Slippage: {'ON' if settings.auto_slippage else 'OFF'}", callback_data="toggle_auto_slippage")],
-        [InlineKeyboardButton(f"☀️ Daily Summary: {'ON' if settings.daily_summary else 'OFF'}", callback_data="toggle_daily_summary")],
-        [InlineKeyboardButton("⬅️ Back", callback_data="back")],
+    [InlineKeyboardButton("📊 Slippage", callback_data="slip_menu"), 
+     InlineKeyboardButton("🛑 SL Slippage", callback_data="sl_slip_menu")],
+    [InlineKeyboardButton("⛽ Priority Fee", callback_data="priority_fee_menu"), 
+     InlineKeyboardButton(f"🤖 Auto Slippage: {'ON' if settings.auto_slippage else 'OFF'}", callback_data="toggle_auto_slippage")],
+    [InlineKeyboardButton(f"☀️ Daily Summary: {'ON' if settings.daily_summary else 'OFF'}", callback_data="toggle_daily_summary")],
+    [InlineKeyboardButton("👛 Wallet Settings", callback_data="wallet_menu")], # <--- Wannan
+    [InlineKeyboardButton("⬅️ Back", callback_data="back")],
     ]
     text = f"⚙️ **Your Trading Settings**\n\n📊 Slippage: `{bps_to_percent(settings.slippage_bps)}`\n🛑 SL Slippage: `{bps_to_percent(settings.sl_slippage_bps)}`\n⛽ Priority Fee: `{settings.priority_fee_lamports:,}`\n☀️ Daily Summary: `{'ON' if settings.daily_summary else 'OFF'}`"
     
