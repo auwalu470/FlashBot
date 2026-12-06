@@ -1,10 +1,10 @@
-from telegram import Update, InputFile
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
 from keyboards import get_main_menu_keyboard
-# from dashboard import generate_dashboard  # Commented out (no PIL)
 from tracker import get_portfolio_summary
 from fund_manager import get_balances
+from fee_manager import get_pending_rewards, get_referral_count, get_total_rewards
 
 async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -18,10 +18,8 @@ async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     un_pnl = summary.get("total_unrealized_pnl", 0.0)
     pnl_pct = summary.get("unrealized_pnl_pct", 0.0)
     
-    # PnL emoji
     pnl_emoji = "🟢" if un_pnl >= 0 else "🔴"
     
-    # Text-based dashboard
     text = (
         f"⚡ **FlashBot Dashboard**\n\n"
         f"💰 **Total Balance:** `${total_bal:.2f}`\n"
@@ -32,38 +30,30 @@ async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     if query:
         await query.message.delete()
-        await query.message.reply_text(
-            text, 
-            reply_markup=get_main_menu_keyboard(), 
-            parse_mode=ParseMode.MARKDOWN
-        )
+        await query.message.reply_text(text, reply_markup=get_main_menu_keyboard(), parse_mode=ParseMode.MARKDOWN)
     else:
-        await update.message.reply_text(
-            text, 
-            reply_markup=get_main_menu_keyboard(), 
-            parse_mode=ParseMode.MARKDOWN
-        )
+        await update.message.reply_text(text, reply_markup=get_main_menu_keyboard(), parse_mode=ParseMode.MARKDOWN)
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "🆘 **Help**\n\nUse the menu below to trade, manage funds, and view alerts.", 
-        reply_markup=get_main_menu_keyboard(), 
-        parse_mode=ParseMode.MARKDOWN
-    )
+    query = update.callback_query
+    text = "🆘 **Help**\n\nUse the menu below to trade, manage funds, and view alerts."
+    keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
+    
+    if query:
+        await query.answer()
+        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    else:
+        await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+
 async def referral_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    from fee_manager import get_pending_rewards, get_referral_count, get_total_rewards
-    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-    from telegram.constants import ParseMode
+    query = update.callback_query
+    uid = query.from_user.id if query else update.effective_user.id
     
-    user_id = update.effective_user.id if update.effective_user else update.callback_query.from_user.id
+    link = f"https://t.me/{context.bot.username}?start=ref_{uid}"
     
-    # Samun link din gayyata
-    link = f"https://t.me/{context.bot.username}?start=ref_{user_id}"
-    
-    # Samun bayanan da muka tanada a database
-    count = await get_referral_count(user_id)
-    total = await get_total_rewards(user_id)
-    pending = await get_pending_rewards(user_id)
+    count = await get_referral_count(uid)
+    total = await get_total_rewards(uid)
+    pending = await get_pending_rewards(uid)
 
     text = (
         f"🎁 **Your Referral Link**\n"
@@ -75,8 +65,8 @@ async def referral_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
     
-    if update.callback_query:
-        await update.callback_query.answer()
-        await update.callback_query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    if query:
+        await query.answer()
+        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     else:
         await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
