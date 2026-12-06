@@ -52,3 +52,25 @@ async def get_pending_rewards(referrer_id: int) -> float:
         async with db.execute("SELECT COALESCE(SUM(reward_usdc),0.0) FROM referral_earnings WHERE referrer_id=? AND status='pending'", (referrer_id,)) as cur:
             row = await cur.fetchone()
             return float(row[0]) if row else 0.0
+
+# ============================================================
+# SABON FUNCTIONS DON REWARDS
+# ============================================================
+
+async def get_referral_count(referrer_id: int) -> int:
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute(
+            "SELECT COUNT(DISTINCT referee_id) FROM referral_earnings WHERE referrer_id = ?",
+            (referrer_id,),
+        ) as cur:
+            row = await cur.fetchone()
+            return int(row[0]) if row else 0
+
+async def get_total_rewards(referrer_id: int) -> float:
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute(
+            "SELECT COALESCE(SUM(reward_usdc), 0.0) FROM referral_earnings WHERE referrer_id = ?",
+            (referrer_id,),
+        ) as cur:
+            row = await cur.fetchone()
+            return float(row[0]) if row else 0.0
