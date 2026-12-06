@@ -1,5 +1,6 @@
 import aiosqlite
 from config import DB_PATH
+
 async def init_security_db():
     async with aiosqlite.connect(DB_PATH) as db:
         await db.executescript("""
@@ -31,6 +32,7 @@ async def require_pin(update, context) -> bool:
         
     # Placeholder logic
     return True
+
 async def get_wallet(telegram_id: int) -> str | None:
     async with aiosqlite.connect(DB_PATH) as db:
         async with db.execute("SELECT encrypted_wallet FROM user_security WHERE telegram_id = ?", (telegram_id,)) as cur:
