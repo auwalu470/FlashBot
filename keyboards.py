@@ -30,11 +30,11 @@ def get_main_menu_keyboard() -> InlineKeyboardMarkup:
         # Layi na 6 (Daidai tsayi)
         [
             InlineKeyboardButton("📜 Trade History", callback_data="history"),
-            InlineKeyboardButton("🆘 Help Center", callback_data="help"),
+            InlineKeyboardButton("🎁 Earn Rewards", callback_data="referral"),
         ],
         # Layi na 7 (Daidai tsayi)
         [
-            InlineKeyboardButton("🎁 Earn Rewards", callback_data="referral"),
+            InlineKeyboardButton("🆘 Help Center", callback_data="help"),
             InlineKeyboardButton("🔄 Refresh Page", callback_data="refresh_dashboard"),
         ]
     ]
