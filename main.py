@@ -21,7 +21,7 @@ from whale_tracker import init_whale_db, whale_engine
 from notification_service import set_bot
 
 # Handlers
-from info_handlers import start_cmd, help_cmd
+from info_handlers import start_cmd, help_cmd, referral_command
 from fund_handlers import fund_menu, fund_deposit, fund_transfer_start, fund_transfer_addr, fund_transfer_amt, AWAIT_TRANSFER_ADDRESS, AWAIT_TRANSFER_AMOUNT
 from settings_handlers import settings_command, toggle_daily
 from buy_sell_handlers import buy_menu, buy_get_mint, buy_execute, sell_menu, AWAIT_BUY_MINT, AWAIT_BUY_AMOUNT
