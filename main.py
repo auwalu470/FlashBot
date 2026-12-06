@@ -111,15 +111,13 @@ def main():
         query = update.callback_query
         await query.answer()
         await query.message.reply_text("Menu:", reply_markup=get_main_menu_keyboard())
-        
-    app.add_handler(CallbackQueryHandler(settings_command, pattern="^settings$"))
-
+    
     # 3. Features
     app.add_handler(CallbackQueryHandler(sell_menu, pattern="^sell$"))
     app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
     app.add_handler(CallbackQueryHandler(fund_menu, pattern="^fund_menu$"))
     app.add_handler(CallbackQueryHandler(fund_deposit, pattern="^fund_deposit$"))
-    app.add_handler(CallbackQueryHandler(settings_menu, pattern="^settings$"))
+    app.add_handler(CallbackQueryHandler(settings_command, pattern="^settings$"))
     app.add_handler(CallbackQueryHandler(toggle_daily, pattern="^toggle_daily$"))
     app.add_handler(CallbackQueryHandler(limits_command, pattern="^active_orders$"))
     app.add_handler(CallbackQueryHandler(history_command, pattern="^history$"))
