@@ -12,7 +12,7 @@ def get_main_menu_keyboard() -> InlineKeyboardMarkup:
         # Layi na 2
         [
             InlineKeyboardButton("⏳ Orders", callback_data="active_orders"),
-            InlineKeyboardButton("🐋 Whale Tracker", callback_data="tracker"),
+            InlineKeyboardButton("🐋 Tracker", callback_data="tracker"),
         ],
 
         # Layi na 3
