@@ -20,13 +20,17 @@ async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     pnl_emoji = "🟢" if un_pnl >= 0 else "🔴"
     
+    
     text = (
-        f"⚡ **FlashBot Dashboard** `v1.2`\n\n" # <--- An saka version a nan
+        f"⚡ **FlashBot Dashboard**\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
         f"💰 **Total Balance:** `${total_bal:.2f}`\n"
         f"💼 **Open Positions:** `{open_pos}`\n"
         f"📊 **Unrealized PnL:** {pnl_emoji} `${abs(un_pnl):.2f}` ({pnl_pct:+.1f}%)\n\n"
+        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"_Use the menu below to trade._"
     )
+    
     
     if query:
         await query.message.delete()
