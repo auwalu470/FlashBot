@@ -1,10 +1,3 @@
-from wallet_handlers import (
-    wallet_menu, wallet_import_start, wallet_import_save, 
-    wallet_set_pin_start, wallet_set_pin_save, 
-    wallet_export_start, wallet_export_verify, cancel_wallet,
-    AWAIT_IMPORT_KEY, AWAIT_SET_PIN, AWAIT_VERIFY_PIN_EXPORT
-)
-from fund_handlers import fund_verify_pin, AWAIT_FUND_PIN
 import os
 import logging
 import threading
@@ -33,12 +26,18 @@ from fund_handlers import (
     fund_menu, fund_deposit, 
     fund_transfer_start, fund_transfer_addr, fund_transfer_amt, 
     fund_withdraw_start, withdraw_pick_asset, withdraw_receive_address, withdraw_receive_amount,
-    fund_cancel,
+    fund_verify_pin, fund_cancel,
     AWAIT_TRANSFER_ADDRESS, AWAIT_TRANSFER_AMOUNT,
-    AWAIT_WITHDRAW_ASSET, AWAIT_WITHDRAW_ADDRESS, AWAIT_WITHDRAW_AMOUNT
+    AWAIT_WITHDRAW_ASSET, AWAIT_WITHDRAW_ADDRESS, AWAIT_WITHDRAW_AMOUNT, AWAIT_FUND_PIN
 )
-from settings_handlers import settings_command, toggle_daily, slip_menu, set_slip_preset, priority_fee_menu, set_pf_preset, toggle_auto_slippage
-from buy_sell_handlers import buy_menu, buy_get_mint, buy_execute, sell_menu, AWAIT_BUY_MINT, AWAIT_BUY_AMOUNT
+from wallet_handlers import (
+    wallet_menu, wallet_import_start, wallet_import_save, 
+    wallet_set_pin_start, wallet_set_pin_save, 
+    wallet_export_start, wallet_export_verify, cancel_wallet,
+    AWAIT_IMPORT_KEY, AWAIT_SET_PIN, AWAIT_VERIFY_PIN_EXPORT
+)
+from settings_handlers import settings_command, toggle_daily, slip_menu, set_slip_preset, priority_fee_menu, set_pf_preset, toggle_auto_slippage, sl_slip_menu, set_sl_preset
+from buy_sell_handlers import trade_menu, toggle_trade, handle_trade_input, AWAIT_TRADE_INPUT
 from position_handlers import positions_command
 from limit_order_handlers import limits_command
 from history_handlers import history_command
@@ -94,16 +93,17 @@ def main():
     app = Application.builder().token(TOKEN).post_init(post_init).build()
 
     # 1. Conversations
-    buy_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(buy_menu, pattern="^buy$")],
+    trade_conv = ConversationHandler(
+        entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
         states={
-            AWAIT_BUY_MINT: [MessageHandler(filters.TEXT & ~filters.COMMAND, buy_get_mint)],
-            AWAIT_BUY_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, buy_execute)],
+            AWAIT_TRADE_INPUT: [
+                CallbackQueryHandler(toggle_trade, pattern="^toggle_trade$"),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_trade_input)
+            ],
         },
         fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)]
     )
     
-    # An sabunta wannan fund_conv din don karɓar Transfer da Withdraw
     fund_conv = ConversationHandler(
         entry_points=[
             CallbackQueryHandler(fund_transfer_start, pattern="^fund_transfer$"),
@@ -115,42 +115,31 @@ def main():
             AWAIT_WITHDRAW_ASSET: [CallbackQueryHandler(withdraw_pick_asset, pattern="^wd_")],
             AWAIT_WITHDRAW_ADDRESS: [MessageHandler(filters.TEXT & ~filters.COMMAND, withdraw_receive_address)],
             AWAIT_WITHDRAW_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, withdraw_receive_amount)],
+            AWAIT_FUND_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_verify_pin)],
         },
         fallbacks=[
             CommandHandler("cancel", fund_cancel),
             CallbackQueryHandler(fund_menu, pattern="^fund_menu$")
         ]
     )
+    
     wallet_conv = ConversationHandler(
-    entry_points=[
-        CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
-        CallbackQueryHandler(wallet_set_pin_start, pattern="^wallet_set_pin$"),
-        CallbackQueryHandler(wallet_export_start, pattern="^wallet_export$"),
-    ],
-    states={
-        AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_save)],
-        AWAIT_SET_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_set_pin_save)],
-        AWAIT_VERIFY_PIN_EXPORT: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_export_verify)],
-    },
-    fallbacks=[CommandHandler("cancel", cancel_wallet)]
-)
-    wallet_conv = ConversationHandler(
-    entry_points=[
-        CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
-        CallbackQueryHandler(wallet_set_pin_start, pattern="^wallet_set_pin$"),
-        CallbackQueryHandler(wallet_export_start, pattern="^wallet_export$"),
-    ],
-    states={
-        
-        AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_save)],
-        AWAIT_SET_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_set_pin_save)],
-        AWAIT_VERIFY_PIN_EXPORT: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_export_verify)],
-    },
-    fallbacks=[CommandHandler("cancel", cancel_wallet)]
-)
-    app.add_handler(wallet_conv)
-    app.add_handler(buy_conv)
+        entry_points=[
+            CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
+            CallbackQueryHandler(wallet_set_pin_start, pattern="^wallet_set_pin$"),
+            CallbackQueryHandler(wallet_export_start, pattern="^wallet_export$"),
+        ],
+        states={
+            AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_save)],
+            AWAIT_SET_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_set_pin_save)],
+            AWAIT_VERIFY_PIN_EXPORT: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_export_verify)],
+        },
+        fallbacks=[CommandHandler("cancel", cancel_wallet)]
+    )
+    
+    app.add_handler(trade_conv)
     app.add_handler(fund_conv)
+    app.add_handler(wallet_conv)
 
     # 2. Commands & Menus
     app.add_handler(CommandHandler("start", start_cmd))
@@ -164,16 +153,18 @@ def main():
         
     app.add_handler(CallbackQueryHandler(back_to_menu, pattern="^back$"))
 
-    # 3. Features (An tsaftace duk wanda ya maimaita)
-    app.add_handler(CallbackQueryHandler(sell_menu, pattern="^sell$"))
+    # 3. Features
     app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
     app.add_handler(CallbackQueryHandler(fund_menu, pattern="^fund_menu$"))
     app.add_handler(CallbackQueryHandler(fund_deposit, pattern="^fund_deposit$"))
     app.add_handler(CallbackQueryHandler(wallet_menu, pattern="^wallet_menu$"))
+    
     # Settings Handlers
     app.add_handler(CallbackQueryHandler(settings_command, pattern="^settings$"))
     app.add_handler(CallbackQueryHandler(slip_menu, pattern="^slip_menu$"))
     app.add_handler(CallbackQueryHandler(set_slip_preset, pattern="^set_slip_"))
+    app.add_handler(CallbackQueryHandler(sl_slip_menu, pattern="^sl_slip_menu$"))
+    app.add_handler(CallbackQueryHandler(set_sl_preset, pattern="^set_sl_"))
     app.add_handler(CallbackQueryHandler(priority_fee_menu, pattern="^priority_fee_menu$"))
     app.add_handler(CallbackQueryHandler(set_pf_preset, pattern="^set_pf_"))
     app.add_handler(CallbackQueryHandler(toggle_auto_slippage, pattern="^toggle_auto_slippage$"))
