@@ -12,7 +12,7 @@ def get_main_menu_keyboard() -> InlineKeyboardMarkup:
         # Layi na 2
         [
             InlineKeyboardButton("⏳ Orders", callback_data="active_orders"),
-            InlineKeyboardButton("💰 Fund", callback_data="fund_menu"),
+            InlineKeyboardButton("🐋 Whale Tracker", callback_data="tracker"),
         ],
 
         # Layi na 3
@@ -24,13 +24,13 @@ def get_main_menu_keyboard() -> InlineKeyboardMarkup:
 
         # Layi na 4
         [
-            InlineKeyboardButton("🐋 Whale Tracker", callback_data="tracker"),
+            InlineKeyboardButton("🪞 Copy Trade", callback_data="copy_trade_menu"),
             InlineKeyboardButton("🤖 Auto Trade", callback_data="auto_trade_menu"),
         ],
 
         # Layi na 5
         [
-            InlineKeyboardButton("🪞 Copy Trade", callback_data="copy_trade_menu"),
+            InlineKeyboardButton("💰 Fund", callback_data="fund_menu"),
             InlineKeyboardButton("📜 History", callback_data="history"),
             InlineKeyboardButton("🎁 Rewards", callback_data="referral"),
         ],
