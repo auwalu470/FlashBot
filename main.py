@@ -93,18 +93,30 @@ def main():
 
     app = Application.builder().token(TOKEN).post_init(post_init).build()
 
-    # 1. Conversations
-    trade_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
-        states={
-            AWAIT_TRADE_INPUT: [
-                CallbackQueryHandler(toggle_trade, pattern="^toggle_trade$"),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_trade_input)
-            ],
-        },
-        fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)]
-    )
+    # ==========================================
+    # 1. CONVERSATIONS (Tsarin da ba ya cin karo)
+    # ==========================================
     
+    # --- Wallet Conversation (Import, Export, Security, Rename) ---
+    wallet_conv = ConversationHandler(
+        entry_points=[
+            CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
+            CallbackQueryHandler(wallet_export_start, pattern="^wallet_export$"),
+            CallbackQueryHandler(wallet_security, pattern="^wallet_security$"),
+            CallbackQueryHandler(rename_wallet_start, pattern="^ren_w_"),
+        ],
+        states={
+            AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_key)],
+            AWAIT_VERIFY_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_verify_action)],
+            AWAIT_CHANGE_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_security_save)],
+            AWAIT_RENAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, rename_wallet_save)],
+        },
+        fallbacks=[CommandHandler("cancel", cancel_wallet)],
+        allow_reentry=True # Yana bada damar sake shiga idan an fita
+    )
+    app.add_handler(wallet_conv)
+
+    # --- Fund Conversation (Transfer, Withdraw) ---
     fund_conv = ConversationHandler(
         entry_points=[
             CallbackQueryHandler(fund_transfer_start, pattern="^fund_transfer$"),
@@ -121,9 +133,26 @@ def main():
         fallbacks=[
             CommandHandler("cancel", fund_cancel),
             CallbackQueryHandler(fund_menu, pattern="^fund_menu$")
-        ]
+        ],
+        allow_reentry=True
     )
-    
+    app.add_handler(fund_conv)
+
+    # --- Trade Conversation (Buy/Sell) ---
+    trade_conv = ConversationHandler(
+        entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
+        states={
+            AWAIT_TRADE_INPUT: [
+                CallbackQueryHandler(toggle_trade, pattern="^toggle_trade$"),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_trade_input)
+            ],
+        },
+        fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)],
+        allow_reentry=True
+    )
+    app.add_handler(trade_conv)
+
+    # --- Settings Conversation (Custom Inputs) ---
     settings_conv = ConversationHandler(
         entry_points=[
             CallbackQueryHandler(slip_custom_start, pattern="^slip_custom$"),
@@ -137,31 +166,14 @@ def main():
             AWAIT_CUSTOM_BUY: [MessageHandler(filters.TEXT & ~filters.COMMAND, buy_custom_save)],
             AWAIT_CUSTOM_SELL: [MessageHandler(filters.TEXT & ~filters.COMMAND, sell_custom_save)],
         },
-        fallbacks=[CommandHandler("cancel", cancel_settings)]
+        fallbacks=[CommandHandler("cancel", cancel_settings)],
+        allow_reentry=True
     )
-    
-    wallet_conv = ConversationHandler(
-        entry_points=[
-            CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
-            CallbackQueryHandler(wallet_export_start, pattern="^wallet_export$"),
-            CallbackQueryHandler(wallet_security, pattern="^wallet_security$"),
-            CallbackQueryHandler(rename_wallet_start, pattern="^ren_w_"),
-        ],
-        states={
-            AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_key)],
-            AWAIT_VERIFY_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_verify_action)],
-            AWAIT_CHANGE_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_security_save)],
-            AWAIT_RENAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, rename_wallet_save)],
-        },
-        fallbacks=[CommandHandler("cancel", cancel_wallet)]
-    )
-    
-    app.add_handler(trade_conv)
-    app.add_handler(fund_conv)
     app.add_handler(settings_conv)
-    app.add_handler(wallet_conv)
 
-    # 2. Commands & Menus
+    # ==========================================
+    # 2. BASIC COMMANDS & MENUS (Suna aiki koyaushe)
+    # ==========================================
     app.add_handler(CommandHandler("start", start_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CallbackQueryHandler(start_cmd, pattern="^refresh_dashboard$"))
@@ -173,10 +185,11 @@ def main():
         
     app.add_handler(CallbackQueryHandler(back_to_menu, pattern="^back$"))
 
-    # 3. Features
     app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
     app.add_handler(CallbackQueryHandler(fund_menu, pattern="^fund_menu$"))
     app.add_handler(CallbackQueryHandler(fund_deposit, pattern="^fund_deposit$"))
+    
+    # --- Wallet & Settings Menus ---
     app.add_handler(CallbackQueryHandler(wallet_menu, pattern="^wallet_menu$"))
     app.add_handler(CallbackQueryHandler(wallet_select, pattern="^wallet_select$"))
     app.add_handler(CallbackQueryHandler(select_wallet_action, pattern="^sel_w_"))
@@ -194,6 +207,7 @@ def main():
     app.add_handler(CallbackQueryHandler(sell_reset, pattern="^sell_reset$"))
     app.add_handler(CallbackQueryHandler(toggle_setting, pattern="^toggle_"))
 
+    # --- Sauran Features ---
     app.add_handler(CallbackQueryHandler(limits_command, pattern="^active_orders$"))
     app.add_handler(CallbackQueryHandler(history_command, pattern="^history$"))
     app.add_handler(CallbackQueryHandler(scan_trending, pattern="^scanner_menu$"))
@@ -201,10 +215,13 @@ def main():
     app.add_handler(CallbackQueryHandler(auto_trade_menu, pattern="^auto_trade_menu$"))
     app.add_handler(CallbackQueryHandler(tracker_menu, pattern="^tracker$"))
     
+    # --- Info Handlers ---
     app.add_handler(CallbackQueryHandler(referral_command, pattern="^referral$"))
     app.add_handler(CallbackQueryHandler(help_cmd, pattern="^help$"))
     
-    # 4. Daily Summary Job
+    # ==========================================
+    # 3. JOBS & POLLING
+    # ==========================================
     if app.job_queue:
         import datetime
         app.job_queue.run_daily(send_daily_summaries, time=datetime.time(hour=8, minute=0, tzinfo=datetime.timezone.utc))
