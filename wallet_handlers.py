@@ -5,8 +5,12 @@ from security import encrypt_private_key, set_pin, verify_pin, pin_enabled, get_
 import aiosqlite
 from config import DB_PATH
 
-AWAIT_IMPORT_KEY, AWAIT_VERIFY_PIN, AWAIT_CHANGE_PIN, AWAIT_RENAME = 300, 301, 302, 304
+# States
+AWAIT_IMPORT_KEY, AWAIT_VERIFY_PIN, AWAIT_RENAME = 300, 301, 304
+AWAIT_SET_PIN_NEW, AWAIT_SET_PIN_REPEAT = 310, 311
+AWAIT_CHANGE_PIN_OLD, AWAIT_CHANGE_PIN_NEW, AWAIT_CHANGE_PIN_REPEAT = 312, 313, 314
 
+# ================= MAIN WALLET MENU =================
 async def wallet_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     if query: await query.answer()
@@ -23,12 +27,109 @@ async def wallet_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     keyboard = [
         [InlineKeyboardButton("📥 Import", callback_data="wallet_import"), InlineKeyboardButton("📤 Export", callback_data="wallet_export")],
-        [InlineKeyboardButton("🔐 Change PIN", callback_data="wallet_security"), InlineKeyboardButton("🛍️ Select Wallet", callback_data="wallet_select")],
+        [InlineKeyboardButton("🔐 Security", callback_data="wallet_security"), InlineKeyboardButton("🛍️ Select Wallet", callback_data="wallet_select")],
         [InlineKeyboardButton("⬅️ Back", callback_data="settings")]
     ]
     if query: await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     else: await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
 
+# ================= SECURITY MENU =================
+async def wallet_security(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    has_pin = await pin_enabled(query.from_user.id)
+    
+    text = f"🔐 **Security Settings**\n\nYour PIN is currently: **{'Enabled 🔐' if has_pin else 'Disabled 🔓'}**\n\nChoose an action:"
+    keyboard = [
+        [InlineKeyboardButton("🔑 Set Pin", callback_data="sec_set_pin")],
+        [InlineKeyboardButton("🔏 Change Pin", callback_data="sec_change_pin")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="wallet_menu")]
+    ]
+    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+
+# ================= SET PIN (New -> Repeat -> Approved) =================
+async def set_pin_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query; await query.answer()
+    keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_security")]]
+    await query.edit_message_text("🔑 **Set New PIN**\n\nSend your **new 6-digit PIN** (e.g., `1583`):", reply_markup=InlineKeyboardMarkup(keyboard))
+    return AWAIT_SET_PIN_NEW
+
+async def set_pin_receive(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    pin = update.message.text.strip()
+    if not (pin.isdigit() and len(pin) == 6): 
+        return await update.message.reply_text("❌ PIN must be exactly 6 digits. Try again:") or AWAIT_SET_PIN_NEW
+    
+    context.user_data["temp_pin"] = pin
+    await update.message.delete()
+    keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_security")]]
+    await update.message.reply_text("🔁 **Repeat New PIN**\n\nSend the same 6-digit PIN again to confirm:", reply_markup=InlineKeyboardMarkup(keyboard))
+    return AWAIT_SET_PIN_REPEAT
+
+async def set_pin_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    pin = update.message.text.strip()
+    temp_pin = context.user_data.get("temp_pin")
+    
+    if pin != temp_pin:
+        await update.message.delete()
+        await update.message.reply_text("❌ PINs do not match. Start over.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔑 Try Again", callback_data="sec_set_pin")], [InlineKeyboardButton("⬅️ Back", callback_data="wallet_security")]]))
+        context.user_data.clear()
+        return ConversationHandler.END
+        
+    await set_pin(update.effective_user.id, pin)
+    await update.message.delete()
+    keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="wallet_security")]]
+    await update.message.reply_text("✅ **PIN Approved!**\nYour security PIN has been set successfully.", reply_markup=InlineKeyboardMarkup(keyboard))
+    context.user_data.clear()
+    return ConversationHandler.END
+
+# ================= CHANGE PIN (Old -> New -> Repeat -> Approved) =================
+async def change_pin_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query; await query.answer()
+    keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_security")]]
+    await query.edit_message_text("🔏 **Change PIN**\n\nSend your **Old PIN**:", reply_markup=InlineKeyboardMarkup(keyboard))
+    return AWAIT_CHANGE_PIN_OLD
+
+async def change_pin_old_receive(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    pin = update.message.text.strip()
+    if not await verify_pin(update.effective_user.id, pin):
+        await update.message.delete()
+        await update.message.reply_text("❌ Incorrect Old PIN.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔏 Try Again", callback_data="sec_change_pin")], [InlineKeyboardButton("⬅️ Back", callback_data="wallet_security")]]))
+        return ConversationHandler.END
+        
+    await update.message.delete()
+    keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_security")]]
+    await update.message.reply_text("✅ Old PIN Verified.\n\nNow send your **New 6-digit PIN**:", reply_markup=InlineKeyboardMarkup(keyboard))
+    return AWAIT_CHANGE_PIN_NEW
+
+async def change_pin_new_receive(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    pin = update.message.text.strip()
+    if not (pin.isdigit() and len(pin) == 6): 
+        return await update.message.reply_text("❌ PIN must be exactly 6 digits. Try again:") or AWAIT_CHANGE_PIN_NEW
+    
+    context.user_data["temp_pin"] = pin
+    await update.message.delete()
+    keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_security")]]
+    await update.message.reply_text("🔁 **Repeat New PIN**\n\nSend the same new 6-digit PIN again:", reply_markup=InlineKeyboardMarkup(keyboard))
+    return AWAIT_CHANGE_PIN_REPEAT
+
+async def change_pin_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    pin = update.message.text.strip()
+    temp_pin = context.user_data.get("temp_pin")
+    
+    if pin != temp_pin:
+        await update.message.delete()
+        await update.message.reply_text("❌ PINs do not match. Start over.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔏 Try Again", callback_data="sec_change_pin")], [InlineKeyboardButton("⬅️ Back", callback_data="wallet_security")]]))
+        context.user_data.clear()
+        return ConversationHandler.END
+        
+    await set_pin(update.effective_user.id, pin)
+    await update.message.delete()
+    keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="wallet_security")]]
+    await update.message.reply_text("✅ **PIN Approved!**\nYour security PIN has been changed successfully.", reply_markup=InlineKeyboardMarkup(keyboard))
+    context.user_data.clear()
+    return ConversationHandler.END
+
+# ================= SAURAN WALLET FUNCTIONS =================
 async def wallet_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
@@ -86,25 +187,6 @@ async def rename_wallet_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await update.message.reply_text("✅ Wallet renamed successfully!", reply_markup=InlineKeyboardMarkup(keyboard))
     return ConversationHandler.END
 
-async def wallet_security(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    query = update.callback_query
-    await query.answer()
-    keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_menu")]]
-    await query.edit_message_text("🔐 **Change Security PIN**\n\nSend your **new 6-digit PIN**:", reply_markup=InlineKeyboardMarkup(keyboard))
-    return AWAIT_CHANGE_PIN
-
-async def wallet_security_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    pin = update.message.text.strip()
-    if not (pin.isdigit() and len(pin) == 6): 
-        await update.message.reply_text("❌ PIN must be 6 digits."); return AWAIT_CHANGE_PIN
-    
-    await set_pin(update.effective_user.id, pin)
-    await update.message.delete()
-    keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="wallet_menu")]]
-    await update.message.reply_text("✅ PIN Changed!", reply_markup=InlineKeyboardMarkup(keyboard))
-    return ConversationHandler.END
-
-# ================= IMPORT =================
 async def wallet_import_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query; await query.answer()
     keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_menu")]]
@@ -156,7 +238,6 @@ async def save_imported_wallet(update: Update, context: ContextTypes.DEFAULT_TYP
     context.user_data.clear()
     return ConversationHandler.END
 
-# ================= EXPORT =================
 async def wallet_export_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query; await query.answer()
     
