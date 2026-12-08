@@ -24,11 +24,9 @@ from notification_service import set_bot
 from info_handlers import start_cmd, help_cmd, referral_command
 from fund_handlers import (
     fund_menu, fund_deposit, 
-    fund_transfer_start, fund_transfer_addr, fund_transfer_amt, 
-    fund_withdraw_start, withdraw_pick_asset, withdraw_receive_address, withdraw_receive_amount,
+    fund_transfer_start, fund_transfer_addr, fund_transfer_amt,
     fund_verify_pin, fund_cancel,
-    AWAIT_TRANSFER_ADDRESS, AWAIT_TRANSFER_AMOUNT,
-    AWAIT_WITHDRAW_ASSET, AWAIT_WITHDRAW_ADDRESS, AWAIT_WITHDRAW_AMOUNT, AWAIT_FUND_PIN
+    AWAIT_TRANSFER_ADDRESS, AWAIT_TRANSFER_AMOUNT, AWAIT_FUND_PIN
 )
 from wallet_handlers import (
     wallet_menu, wallet_select, select_wallet_action, rename_wallet_start, rename_wallet_save,
@@ -94,10 +92,10 @@ def main():
     app = Application.builder().token(TOKEN).post_init(post_init).build()
 
     # ==========================================
-    # 1. CONVERSATIONS (Tsarin da ba ya cin karo)
+    # 1. CONVERSATIONS
     # ==========================================
     
-    # --- Wallet Conversation (Import, Export, Security, Rename) ---
+    # --- Wallet Conversation ---
     wallet_conv = ConversationHandler(
         entry_points=[
             CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
@@ -112,23 +110,19 @@ def main():
             AWAIT_RENAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, rename_wallet_save)],
         },
         fallbacks=[CommandHandler("cancel", cancel_wallet)],
-        allow_reentry=True # Yana bada damar sake shiga idan an fita
+        allow_reentry=True
     )
     app.add_handler(wallet_conv)
 
-    # --- Fund Conversation (Transfer, Withdraw) ---
+    # --- Fund Conversation (Transfer ONLY, Babu Withdraw) ---
     fund_conv = ConversationHandler(
         entry_points=[
-            CallbackQueryHandler(fund_transfer_start, pattern="^fund_transfer$"),
-            CallbackQueryHandler(fund_withdraw_start, pattern="^fund_withdraw$")
+            CallbackQueryHandler(fund_transfer_start, pattern="^fund_transfer$")
         ],
         states={
             AWAIT_TRANSFER_ADDRESS: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_transfer_addr)],
-            AWAIT_TRANSFER_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_transfer_amt)],
-            AWAIT_WITHDRAW_ASSET: [CallbackQueryHandler(withdraw_pick_asset, pattern="^wd_")],
-            AWAIT_WITHDRAW_ADDRESS: [MessageHandler(filters.TEXT & ~filters.COMMAND, withdraw_receive_address)],
-            AWAIT_WITHDRAW_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, withdraw_receive_amount)],
             AWAIT_FUND_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_verify_pin)],
+            AWAIT_TRANSFER_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_transfer_amt)],
         },
         fallbacks=[
             CommandHandler("cancel", fund_cancel),
@@ -138,7 +132,7 @@ def main():
     )
     app.add_handler(fund_conv)
 
-    # --- Trade Conversation (Buy/Sell) ---
+    # --- Trade Conversation ---
     trade_conv = ConversationHandler(
         entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
         states={
@@ -152,7 +146,7 @@ def main():
     )
     app.add_handler(trade_conv)
 
-    # --- Settings Conversation (Custom Inputs) ---
+    # --- Settings Conversation ---
     settings_conv = ConversationHandler(
         entry_points=[
             CallbackQueryHandler(slip_custom_start, pattern="^slip_custom$"),
@@ -172,7 +166,7 @@ def main():
     app.add_handler(settings_conv)
 
     # ==========================================
-    # 2. BASIC COMMANDS & MENUS (Suna aiki koyaushe)
+    # 2. BASIC COMMANDS & MENUS
     # ==========================================
     app.add_handler(CommandHandler("start", start_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
