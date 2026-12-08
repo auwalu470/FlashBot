@@ -55,6 +55,9 @@ from daily_summary import send_daily_summaries
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# ==========================================
+# WEB SERVER FOR RENDER HEALTH CHECK
+# ==========================================
 class HealthCheckHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -92,9 +95,39 @@ def main():
     app = Application.builder().token(TOKEN).post_init(post_init).build()
 
     # ==========================================
-    # 1. CONVERSATIONS
+    # 1. CONVERSATIONS (Waɗanda suke jiran rubutu)
     # ==========================================
     
+    # --- Trade Conversation ---
+    trade_conv = ConversationHandler(
+        entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
+        states={
+            AWAIT_TRADE_INPUT: [
+                CallbackQueryHandler(toggle_trade, pattern="^toggle_trade$"),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_trade_input)
+            ],
+        },
+        fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)],
+        allow_reentry=True
+    )
+    app.add_handler(trade_conv)
+
+    # --- Fund Conversation (Transfer Kadai) ---
+    fund_conv = ConversationHandler(
+        entry_points=[CallbackQueryHandler(fund_transfer_start, pattern="^fund_transfer$")],
+        states={
+            AWAIT_TRANSFER_ADDRESS: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_transfer_addr)],
+            AWAIT_FUND_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_verify_pin)],
+            AWAIT_TRANSFER_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_transfer_amt)],
+        },
+        fallbacks=[
+            CommandHandler("cancel", fund_cancel),
+            CallbackQueryHandler(fund_menu, pattern="^fund_menu$")
+        ],
+        allow_reentry=True
+    )
+    app.add_handler(fund_conv)
+
     # --- Wallet Conversation ---
     wallet_conv = ConversationHandler(
         entry_points=[
@@ -113,38 +146,6 @@ def main():
         allow_reentry=True
     )
     app.add_handler(wallet_conv)
-
-    # --- Fund Conversation (Transfer ONLY, Babu Withdraw) ---
-    fund_conv = ConversationHandler(
-        entry_points=[
-            CallbackQueryHandler(fund_transfer_start, pattern="^fund_transfer$")
-        ],
-        states={
-            AWAIT_TRANSFER_ADDRESS: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_transfer_addr)],
-            AWAIT_FUND_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_verify_pin)],
-            AWAIT_TRANSFER_AMOUNT: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_transfer_amt)],
-        },
-        fallbacks=[
-            CommandHandler("cancel", fund_cancel),
-            CallbackQueryHandler(fund_menu, pattern="^fund_menu$")
-        ],
-        allow_reentry=True
-    )
-    app.add_handler(fund_conv)
-
-    # --- Trade Conversation ---
-    trade_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
-        states={
-            AWAIT_TRADE_INPUT: [
-                CallbackQueryHandler(toggle_trade, pattern="^toggle_trade$"),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_trade_input)
-            ],
-        },
-        fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)],
-        allow_reentry=True
-    )
-    app.add_handler(trade_conv)
 
     # --- Settings Conversation ---
     settings_conv = ConversationHandler(
@@ -166,7 +167,7 @@ def main():
     app.add_handler(settings_conv)
 
     # ==========================================
-    # 2. BASIC COMMANDS & MENUS
+    # 2. BASIC COMMANDS & MENUS (Suna aiki kai tsaye)
     # ==========================================
     app.add_handler(CommandHandler("start", start_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
@@ -179,15 +180,15 @@ def main():
         
     app.add_handler(CallbackQueryHandler(back_to_menu, pattern="^back$"))
 
-    app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
+    # --- Fund Menus (Deposit & Menu) ---
     app.add_handler(CallbackQueryHandler(fund_menu, pattern="^fund_menu$"))
     app.add_handler(CallbackQueryHandler(fund_deposit, pattern="^fund_deposit$"))
-    
-    # --- Wallet & Settings Menus ---
+
+    # --- Position, Wallet & Settings Menus ---
+    app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
     app.add_handler(CallbackQueryHandler(wallet_menu, pattern="^wallet_menu$"))
     app.add_handler(CallbackQueryHandler(wallet_select, pattern="^wallet_select$"))
     app.add_handler(CallbackQueryHandler(select_wallet_action, pattern="^sel_w_"))
-
     app.add_handler(CallbackQueryHandler(settings_command, pattern="^settings$"))
     app.add_handler(CallbackQueryHandler(set_fees, pattern="^set_fees$"))
     app.add_handler(CallbackQueryHandler(menu_slip, pattern="^menu_slip$"))
