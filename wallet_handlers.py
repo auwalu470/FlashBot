@@ -5,9 +5,8 @@ from security import encrypt_private_key, set_pin, verify_pin, pin_enabled, get_
 import aiosqlite
 from config import DB_PATH
 
-AWAIT_IMPORT_KEY, AWAIT_SET_PIN, AWAIT_VERIFY_PIN, AWAIT_CHANGE_PIN, AWAIT_RENAME = 300, 301, 302, 303, 304
+AWAIT_IMPORT_KEY, AWAIT_VERIFY_PIN, AWAIT_CHANGE_PIN, AWAIT_RENAME = 300, 301, 302, 304
 
-# ================= MAIN WALLET MENU =================
 async def wallet_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     if query: await query.answer()
@@ -30,7 +29,6 @@ async def wallet_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query: await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     else: await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
 
-# ================= SELECT WALLET =================
 async def wallet_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
@@ -43,7 +41,7 @@ async def wallet_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
             
     if not wallets:
         keyboard = [[InlineKeyboardButton("📥 Import", callback_data="wallet_import")], [InlineKeyboardButton("⬅️ Back", callback_data="wallet_menu")]]
-        await query.edit_message_text("⚠️ You have no wallets imported yet. Please Import a wallet first.", reply_markup=InlineKeyboardMarkup(keyboard))
+        await query.edit_message_text("⚠️ You have no wallets imported yet.", reply_markup=InlineKeyboardMarkup(keyboard))
         return
         
     keyboard = []
@@ -54,7 +52,7 @@ async def wallet_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton("🔧", callback_data=f"ren_w_{w['id']}")
         ])
     keyboard.append([InlineKeyboardButton("⬅️ Back", callback_data="wallet_menu")])
-    await query.edit_message_text("🛍️ **Select Trading Wallet**\n⭐ = Active Wallet\n🔧 = Rename Wallet", reply_markup=InlineKeyboardMarkup(keyboard))
+    await query.edit_message_text("🛍️ **Select Trading Wallet**\n⭐ = Active Wallet\n🔧 = Rename", reply_markup=InlineKeyboardMarkup(keyboard))
 
 async def select_wallet_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -68,13 +66,12 @@ async def select_wallet_action(update: Update, context: ContextTypes.DEFAULT_TYP
         await db.commit()
     await wallet_select(update, context)
 
-# ================= RENAME =================
 async def rename_wallet_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
     context.user_data["rename_id"] = int(query.data.replace("ren_w_", ""))
     keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_select")]]
-    await query.edit_message_text("🔧 Send a new name for this wallet (e.g., `Main Wallet`, `Sniper`):\n\n/cancel to abort.", reply_markup=InlineKeyboardMarkup(keyboard))
+    await query.edit_message_text("🔧 Send a new name for this wallet:\n\n/cancel to abort.", reply_markup=InlineKeyboardMarkup(keyboard))
     return AWAIT_RENAME
 
 async def rename_wallet_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -89,12 +86,11 @@ async def rename_wallet_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await update.message.reply_text("✅ Wallet renamed successfully!", reply_markup=InlineKeyboardMarkup(keyboard))
     return ConversationHandler.END
 
-# ================= CHANGE PIN =================
 async def wallet_security(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
     keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_menu")]]
-    await query.edit_message_text("🔐 **Change Security PIN**\n\nSend your **new 6-digit PIN** (or /cancel to abort):", reply_markup=InlineKeyboardMarkup(keyboard))
+    await query.edit_message_text("🔐 **Change Security PIN**\n\nSend your **new 6-digit PIN**:", reply_markup=InlineKeyboardMarkup(keyboard))
     return AWAIT_CHANGE_PIN
 
 async def wallet_security_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -112,7 +108,7 @@ async def wallet_security_save(update: Update, context: ContextTypes.DEFAULT_TYP
 async def wallet_import_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query; await query.answer()
     keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_menu")]]
-    await query.edit_message_text("📥 **Import Wallet**\n\nSend your Solana **Private Key**:\n\n/cancel to abort.", reply_markup=InlineKeyboardMarkup(keyboard))
+    await query.edit_message_text("📥 **Import Wallet**\n\nSend your Solana **Private Key**:", reply_markup=InlineKeyboardMarkup(keyboard))
     return AWAIT_IMPORT_KEY
 
 async def wallet_import_key(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -123,7 +119,7 @@ async def wallet_import_key(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if await pin_enabled(update.effective_user.id):
         context.user_data["pending_action"] = "import"
         keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_menu")]]
-        await update.message.reply_text("🔒 Enter your **6-digit PIN** to confirm Import:\n\n/cancel to abort.", reply_markup=InlineKeyboardMarkup(keyboard))
+        await update.message.reply_text("🔒 Enter your **6-digit PIN** to confirm Import:", reply_markup=InlineKeyboardMarkup(keyboard))
         return AWAIT_VERIFY_PIN
     else: 
         return await save_imported_wallet(update, context)
@@ -169,7 +165,7 @@ async def wallet_export_start(update: Update, context: ContextTypes.DEFAULT_TYPE
         
     context.user_data["pending_action"] = "export"
     keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="wallet_menu")]]
-    await query.edit_message_text("🔒 Enter your **6-digit PIN** to reveal Private Key:\n\n/cancel to abort.", reply_markup=InlineKeyboardMarkup(keyboard))
+    await query.edit_message_text("🔒 Enter your **6-digit PIN** to reveal Private Key:", reply_markup=InlineKeyboardMarkup(keyboard))
     return AWAIT_VERIFY_PIN
 
 async def show_private_key(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
