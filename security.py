@@ -31,10 +31,16 @@ async def init_security_db():
         await db.executescript("""
             CREATE TABLE IF NOT EXISTS user_security (
                 telegram_id INTEGER PRIMARY KEY,
-                encrypted_wallet TEXT,
                 pin_hash TEXT,
                 pin_enabled INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS user_wallets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id INTEGER NOT NULL,
+                wallet_name TEXT DEFAULT 'Wallet',
+                encrypted_key TEXT NOT NULL,
+                is_active INTEGER DEFAULT 0
             );
         """)
         await db.commit()
@@ -43,9 +49,9 @@ async def set_pin(telegram_id: int, pin: str) -> None:
     pin_hash = hashlib.sha256(pin.encode()).hexdigest()
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute(
-            """UPDATE user_security SET pin_hash = ?, pin_enabled = 1, updated_at = ? 
-               WHERE telegram_id = ?""",
-            (pin_hash, datetime.now(timezone.utc).isoformat(), telegram_id)
+            """INSERT INTO user_security (telegram_id, pin_hash, pin_enabled, updated_at) VALUES (?, ?, 1, ?)
+               ON CONFLICT(telegram_id) DO UPDATE SET pin_hash = excluded.pin_hash, pin_enabled = 1""",
+            (telegram_id, pin_hash, datetime.now(timezone.utc).isoformat())
         )
         await db.commit()
 
@@ -62,28 +68,11 @@ async def pin_enabled(telegram_id: int) -> bool:
             row = await cur.fetchone()
     return bool(row and row[0])
 
-async def import_wallet(telegram_id: int, private_key: str) -> None:
-    encrypted = encrypt_private_key(private_key, telegram_id)
-    now = datetime.now(timezone.utc).isoformat()
+async def get_wallet(telegram_id: int) -> str | None:
+    """Yana dawo da private key na wallet din da ake amfani da shi yanzu (Active)"""
     async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute(
-            """INSERT INTO user_security (telegram_id, encrypted_wallet, updated_at) 
-               VALUES (?, ?, ?)
-               ON CONFLICT(telegram_id) DO UPDATE SET encrypted_wallet = ?, updated_at = ?""",
-            (telegram_id, encrypted, now, encrypted, now)
-        )
-        await db.commit()
-
-async def export_wallet(telegram_id: int) -> str | None:
-    async with aiosqlite.connect(DB_PATH) as db:
-        async with db.execute("SELECT encrypted_wallet FROM user_security WHERE telegram_id = ?", (telegram_id,)) as cur:
+        async with db.execute("SELECT encrypted_key FROM user_wallets WHERE telegram_id = ? AND is_active = 1", (telegram_id,)) as cur:
             row = await cur.fetchone()
     if row and row[0]:
         return decrypt_private_key(row[0], telegram_id)
     return None
-
-async def get_wallet(telegram_id: int) -> str | None:
-    return await export_wallet(telegram_id)
-
-async def require_pin(update, context) -> bool:
-    return True
