@@ -22,12 +22,14 @@ from notification_service import set_bot
 
 # Handlers
 from info_handlers import start_cmd, help_cmd, referral_command
+
 from fund_handlers import (
     fund_menu, fund_deposit, 
     fund_transfer_start, fund_transfer_addr, fund_transfer_amt,
     fund_verify_pin, fund_cancel,
     AWAIT_TRANSFER_ADDRESS, AWAIT_TRANSFER_AMOUNT, AWAIT_FUND_PIN
 )
+
 from wallet_handlers import (
     wallet_menu, wallet_select, select_wallet_action, rename_wallet_start, rename_wallet_save,
     wallet_import_start, wallet_import_key, wallet_export_start, 
@@ -38,7 +40,7 @@ from wallet_handlers import (
     AWAIT_SET_PIN_NEW, AWAIT_SET_PIN_REPEAT,
     AWAIT_CHANGE_PIN_OLD, AWAIT_CHANGE_PIN_NEW, AWAIT_CHANGE_PIN_REPEAT
 )
-)
+
 from settings_handlers import (
     settings_command, set_fees, menu_slip, menu_pri, set_amounts, amt_buy, amt_sell,
     save_slip_preset, save_pri_preset, 
@@ -47,6 +49,7 @@ from settings_handlers import (
     buy_reset, sell_reset, toggle_setting, cancel_settings,
     AWAIT_CUSTOM_SLIP, AWAIT_CUSTOM_PRI, AWAIT_CUSTOM_BUY, AWAIT_CUSTOM_SELL
 )
+
 from buy_sell_handlers import trade_menu, toggle_trade, handle_trade_input, AWAIT_TRADE_INPUT
 from position_handlers import positions_command
 from limit_order_handlers import limits_command
@@ -60,9 +63,6 @@ from daily_summary import send_daily_summaries
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# ==========================================
-# WEB SERVER FOR RENDER HEALTH CHECK
-# ==========================================
 class HealthCheckHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -100,26 +100,40 @@ def main():
     app = Application.builder().token(TOKEN).post_init(post_init).build()
 
     # ==========================================
-    # 1. CONVERSATIONS (Waɗanda suke jiran rubutu)
+    # 1. CONVERSATIONS
     # ==========================================
     
-    # --- Trade Conversation ---
-    trade_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
+    # --- Wallet Conversation ---
+    wallet_conv = ConversationHandler(
+        entry_points=[
+            CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
+            CallbackQueryHandler(wallet_export_start, pattern="^wallet_export$"),
+            CallbackQueryHandler(set_pin_start, pattern="^sec_set_pin$"),
+            CallbackQueryHandler(change_pin_start, pattern="^sec_change_pin$"),
+            CallbackQueryHandler(rename_wallet_start, pattern="^ren_w_"),
+        ],
         states={
-            AWAIT_TRADE_INPUT: [
-                CallbackQueryHandler(toggle_trade, pattern="^toggle_trade$"),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_trade_input)
-            ],
+            AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_key)],
+            AWAIT_VERIFY_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_verify_action)],
+            AWAIT_RENAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, rename_wallet_save)],
+            AWAIT_SET_PIN_NEW: [MessageHandler(filters.TEXT & ~filters.COMMAND, set_pin_receive)],
+            AWAIT_SET_PIN_REPEAT: [MessageHandler(filters.TEXT & ~filters.COMMAND, set_pin_confirm)],
+            AWAIT_CHANGE_PIN_OLD: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_old_receive)],
+            AWAIT_CHANGE_PIN_NEW: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_new_receive)],
+            AWAIT_CHANGE_PIN_REPEAT: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_confirm)],
         },
-        fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)],
+        fallbacks=[CommandHandler("cancel", cancel_wallet)],
         allow_reentry=True
     )
-    app.add_handler(trade_conv)
+    app.add_handler(wallet_conv)
 
-    # --- Fund Conversation (Transfer Kadai) ---
+    # --- Fund Conversation ---
     fund_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(fund_transfer_start, pattern="^fund_transfer$")],
+        entry_points=[
+            CallbackQueryHandler(fund_transfer_start, pattern="^fund_transfer$"),
+            CallbackQueryHandler(fund_deposit, pattern="^fund_deposit$"),
+            CallbackQueryHandler(fund_menu, pattern="^fund_menu$")
+        ],
         states={
             AWAIT_TRANSFER_ADDRESS: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_transfer_addr)],
             AWAIT_FUND_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, fund_verify_pin)],
@@ -133,57 +147,19 @@ def main():
     )
     app.add_handler(fund_conv)
 
-    # --- Wallet Conversation ---
-    wallet_conv = ConversationHandler(
-    entry_points=[
-        CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
-        CallbackQueryHandler(wallet_export_start, pattern="^wallet_export$"),
-        CallbackQueryHandler(set_pin_start, pattern="^sec_set_pin$"),
-        CallbackQueryHandler(change_pin_start, pattern="^sec_change_pin$"),
-        CallbackQueryHandler(rename_wallet_start, pattern="^ren_w_"),
-    ],
-    states={
-        AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_key)],
-        AWAIT_VERIFY_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_verify_action)],
-        AWAIT_RENAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, rename_wallet_save)],
-        
-        # New Set/Change PIN States
-        AWAIT_SET_PIN_NEW: [MessageHandler(filters.TEXT & ~filters.COMMAND, set_pin_receive)],
-        AWAIT_SET_PIN_REPEAT: [MessageHandler(filters.TEXT & ~filters.COMMAND, set_pin_confirm)],
-        AWAIT_CHANGE_PIN_OLD: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_old_receive)],
-        AWAIT_CHANGE_PIN_NEW: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_new_receive)],
-        AWAIT_CHANGE_PIN_REPEAT: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_confirm)],
-    },
-    fallbacks=[CommandHandler("cancel", cancel_wallet)],
-    allow_reentry=True
-)
-app.add_handler(wallet_conv)
-    states={
-        AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_key)],
-        AWAIT_VERIFY_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_verify_action)],
-        AWAIT_RENAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, rename_wallet_save)],
-        
-        # New Set/Change PIN States
-        AWAIT_SET_PIN_NEW: [MessageHandler(filters.TEXT & ~filters.COMMAND, set_pin_receive)],
-        AWAIT_SET_PIN_REPEAT: [MessageHandler(filters.TEXT & ~filters.COMMAND, set_pin_confirm)],
-        AWAIT_CHANGE_PIN_OLD: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_old_receive)],
-        AWAIT_CHANGE_PIN_NEW: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_new_receive)],
-        AWAIT_CHANGE_PIN_REPEAT: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_confirm)],
-    },
-    fallbacks=[CommandHandler("cancel", cancel_wallet)],
-    allow_reentry=True
-)
-app.add_handler(wallet_conv)
+    # --- Trade Conversation ---
+    trade_conv = ConversationHandler(
+        entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
         states={
-            AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_key)],
-            AWAIT_VERIFY_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_verify_action)],
-            AWAIT_CHANGE_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_security_save)],
-            AWAIT_RENAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, rename_wallet_save)],
+            AWAIT_TRADE_INPUT: [
+                CallbackQueryHandler(toggle_trade, pattern="^toggle_trade$"),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_trade_input)
+            ],
         },
-        fallbacks=[CommandHandler("cancel", cancel_wallet)],
+        fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)],
         allow_reentry=True
     )
-    app.add_handler(wallet_conv)
+    app.add_handler(trade_conv)
 
     # --- Settings Conversation ---
     settings_conv = ConversationHandler(
@@ -205,7 +181,7 @@ app.add_handler(wallet_conv)
     app.add_handler(settings_conv)
 
     # ==========================================
-    # 2. BASIC COMMANDS & MENUS (Suna aiki kai tsaye)
+    # 2. BASIC COMMANDS & MENUS
     # ==========================================
     app.add_handler(CommandHandler("start", start_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
@@ -218,16 +194,14 @@ app.add_handler(wallet_conv)
         
     app.add_handler(CallbackQueryHandler(back_to_menu, pattern="^back$"))
 
-    # --- Fund Menus (Deposit & Menu) ---
-    app.add_handler(CallbackQueryHandler(fund_menu, pattern="^fund_menu$"))
-    app.add_handler(CallbackQueryHandler(fund_deposit, pattern="^fund_deposit$"))
-
-    # --- Position, Wallet & Settings Menus ---
-    app.add_handler(CallbackQueryHandler(wallet_security, pattern="^wallet_security$"))
     app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
+    
+    # --- Wallet & Settings Menus ---
     app.add_handler(CallbackQueryHandler(wallet_menu, pattern="^wallet_menu$"))
+    app.add_handler(CallbackQueryHandler(wallet_security, pattern="^wallet_security$"))
     app.add_handler(CallbackQueryHandler(wallet_select, pattern="^wallet_select$"))
     app.add_handler(CallbackQueryHandler(select_wallet_action, pattern="^sel_w_"))
+
     app.add_handler(CallbackQueryHandler(settings_command, pattern="^settings$"))
     app.add_handler(CallbackQueryHandler(set_fees, pattern="^set_fees$"))
     app.add_handler(CallbackQueryHandler(menu_slip, pattern="^menu_slip$"))
