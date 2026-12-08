@@ -84,6 +84,14 @@ def run_health_server():
     server.serve_forever()
 
 # ==========================================
+# GLOBAL HANDLERS (An matsar da su nan don gyara matsalar)
+# ==========================================
+async def back_to_menu(update, context):
+    query = update.callback_query
+    await query.answer()
+    await query.message.reply_text("Menu:", reply_markup=get_main_menu_keyboard())
+
+# ==========================================
 # APPLICATION SETUP
 # ==========================================
 async def post_init(app):
@@ -200,11 +208,6 @@ def main():
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CallbackQueryHandler(start_cmd, pattern="^refresh_dashboard$"))
     
-    async def back_to_menu(update, context):
-        query = update.callback_query
-        await query.answer()
-        await query.message.reply_text("Menu:", reply_markup=get_main_menu_keyboard())
-        
     app.add_handler(CallbackQueryHandler(back_to_menu, pattern="^back$"))
 
     app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
