@@ -33,7 +33,7 @@ from fund_handlers import (
 from wallet_handlers import (
     wallet_menu, wallet_select, select_wallet_action, rename_wallet_start, rename_wallet_save,
     wallet_import_start, wallet_import_key, wallet_export_start, 
-    wallet_security, wallet_security_save, wallet_verify_action, show_private_key, save_imported_wallet,
+    wallet_security, wallet_security_save, wallet_verify_action, 
     cancel_wallet, AWAIT_IMPORT_KEY, AWAIT_VERIFY_PIN, AWAIT_CHANGE_PIN, AWAIT_RENAME
 )
 from settings_handlers import (
@@ -99,7 +99,9 @@ def main():
 
     app = Application.builder().token(TOKEN).post_init(post_init).build()
 
-    # 1. Conversations
+    # ==========================================
+    # 1. CONVERSATIONS
+    # ==========================================
     
     # --- Trade Conversation ---
     trade_conv = ConversationHandler(
@@ -135,7 +137,7 @@ def main():
     )
     app.add_handler(fund_conv)
 
-    # --- Settings Conversation (Custom Inputs) ---
+    # --- Settings Conversation ---
     settings_conv = ConversationHandler(
         entry_points=[
             CallbackQueryHandler(slip_custom_start, pattern="^slip_custom$"),
@@ -153,7 +155,7 @@ def main():
     )
     app.add_handler(settings_conv)
     
-    # --- Wallet Conversation (Import/Export/PIN/Rename) ---
+    # --- Wallet Conversation ---
     wallet_conv = ConversationHandler(
         entry_points=[
             CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
@@ -171,7 +173,9 @@ def main():
     )
     app.add_handler(wallet_conv)
 
-    # 2. Commands & Menus
+    # ==========================================
+    # 2. BASIC COMMANDS & FEATURES
+    # ==========================================
     app.add_handler(CommandHandler("start", start_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CallbackQueryHandler(start_cmd, pattern="^refresh_dashboard$"))
@@ -183,17 +187,15 @@ def main():
         
     app.add_handler(CallbackQueryHandler(back_to_menu, pattern="^back$"))
 
-    # 3. Features (Sauran duk maballan)
     app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
     app.add_handler(CallbackQueryHandler(fund_menu, pattern="^fund_menu$"))
     app.add_handler(CallbackQueryHandler(fund_deposit, pattern="^fund_deposit$"))
     
-    # Wallet Features
+    # --- Wallet & Settings Menus ---
     app.add_handler(CallbackQueryHandler(wallet_menu, pattern="^wallet_menu$"))
     app.add_handler(CallbackQueryHandler(wallet_select, pattern="^wallet_select$"))
     app.add_handler(CallbackQueryHandler(select_wallet_action, pattern="^sel_w_"))
 
-    # Settings Features
     app.add_handler(CallbackQueryHandler(settings_command, pattern="^settings$"))
     app.add_handler(CallbackQueryHandler(set_fees, pattern="^set_fees$"))
     app.add_handler(CallbackQueryHandler(menu_slip, pattern="^menu_slip$"))
@@ -207,7 +209,7 @@ def main():
     app.add_handler(CallbackQueryHandler(sell_reset, pattern="^sell_reset$"))
     app.add_handler(CallbackQueryHandler(toggle_setting, pattern="^toggle_"))
 
-    # Sauran Features
+    # --- Sauran Features ---
     app.add_handler(CallbackQueryHandler(limits_command, pattern="^active_orders$"))
     app.add_handler(CallbackQueryHandler(history_command, pattern="^history$"))
     app.add_handler(CallbackQueryHandler(scan_trending, pattern="^scanner_menu$"))
@@ -215,16 +217,17 @@ def main():
     app.add_handler(CallbackQueryHandler(auto_trade_menu, pattern="^auto_trade_menu$"))
     app.add_handler(CallbackQueryHandler(tracker_menu, pattern="^tracker$"))
     
-    # Info Handlers
+    # --- Info Handlers ---
     app.add_handler(CallbackQueryHandler(referral_command, pattern="^referral$"))
     app.add_handler(CallbackQueryHandler(help_cmd, pattern="^help$"))
     
-    # 4. Daily Summary Job (Run at 08:00 UTC)
+    # ==========================================
+    # 3. JOBS & POLLING
+    # ==========================================
     if app.job_queue:
         import datetime
         app.job_queue.run_daily(send_daily_summaries, time=datetime.time(hour=8, minute=0, tzinfo=datetime.timezone.utc))
 
-    # 5. Start Web Server for Render BEFORE polling
     threading.Thread(target=run_health_server, daemon=True).start()
     
     logger.info("FlashBot is starting polling...")
