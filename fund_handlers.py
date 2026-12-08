@@ -8,23 +8,21 @@ from security import pin_enabled, verify_pin
 
 AWAIT_TRANSFER_ADDRESS, AWAIT_FUND_PIN, AWAIT_TRANSFER_AMOUNT = 200, 201, 202
 
-async def fund_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def fund_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    if query: await query.answer()
-    uid = query.from_user.id if query else update.effective_user.id
-
-    bal = await get_balances(uid)
-    if "error" in bal:
-        text = "💰 **Fund**\n\n⚠️ Link a wallet first using Settings > Wallet."
-    else:
-        text = (f"💰 **Fund**\n\nWallet: `{bal['wallet'][:6]}...{bal['wallet'][-4:]}`\n"
-                f"SOL: `{bal['sol']:.4f}`\nUSDC: `${bal['usdc']:.2f}`\nPending: `${bal['pending_rewards_usdc']:.2f}`\n"
-                f"**Total:** `${bal['total_usdc']:.2f}`")
-
-    keyboard = [
-        [InlineKeyboardButton("📥 Deposit", callback_data="fund_deposit"), InlineKeyboardButton("💸 Transfer", callback_data="fund_transfer")],
-        [InlineKeyboardButton("⬅️ Back", callback_data="back")]
-    ]
+    await query.answer()
+    bal = await get_balances(query.from_user.id)
+    if "error" in bal: 
+        return await query.edit_message_text("⚠️ Link a wallet first in Settings.")
+        
+    keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="fund_menu")]]
+    text = (
+        f"📥 **Deposit**\n\n"
+        f"Send SOL or USDC to this address:\n\n"
+        f"`{bal['wallet']}`\n\n"
+        f"⚠️ **Only send on Solana Network!**"
+    )
+    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     
     if query: await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     else: await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
