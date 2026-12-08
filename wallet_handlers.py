@@ -1,7 +1,7 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
-from security import import_wallet, export_wallet, set_pin, verify_pin, pin_enabled, get_wallet
+from security import encrypt_private_key, set_pin, verify_pin, pin_enabled, get_wallet
 import aiosqlite
 from config import DB_PATH
 
