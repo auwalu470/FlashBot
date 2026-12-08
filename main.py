@@ -50,15 +50,7 @@ from settings_handlers import (
     AWAIT_CUSTOM_SLIP, AWAIT_CUSTOM_PRI, AWAIT_CUSTOM_BUY, AWAIT_CUSTOM_SELL
 )
 
-from buy_sell_handlers import trade_menu, toggle_trade, handle_trade_input, AWAIT_TRADE_INPUT
-from position_handlers import positions_command
-from limit_order_handlers import limits_command
-from history_handlers import history_command
-from scanner import scan_trending
-from copy_trade_handlers import copy_trade_menu
-from auto_trade_handlers import auto_trade_menu
-from whale_handlers import tracker_menu
-from daily_summary import send_daily_summaries
+
 
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -71,7 +63,11 @@ class HealthCheckHandler(BaseHTTPRequestHandler):
         self.wfile.write(b"FlashBot is alive!")
 
 def run_health_server():
-    port = int(os.environ.get("PORT", 8080))
+    port = int(os.environ.get("PORT", 8080from buy_sell_handlers import (
+    trade_menu, receive_token_address, show_trading_panel, 
+    toggle_trade_mode, execute_trade_action, cancel_trade,
+    AWAIT_TOKEN_ADDRESS
+    )))
     server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
     server.serve_forever()
 
@@ -149,13 +145,19 @@ def main():
 
     # --- Trade Conversation ---
     trade_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
-        states={
-            AWAIT_TRADE_INPUT: [
-                CallbackQueryHandler(toggle_trade, pattern="^toggle_trade$"),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_trade_input)
-            ],
-        },
+    entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
+    states={
+        AWAIT_TOKEN_ADDRESS: [
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
+            CallbackQueryHandler(toggle_trade_mode, pattern="^toggle_to_"),
+            CallbackQueryHandler(execute_trade_action, pattern="^exec_"),
+            CallbackQueryHandler(back_to_menu, pattern="^back$")
+        ],
+    },
+    fallbacks=[CommandHandler("cancel", cancel_trade)],
+    allow_reentry=True
+)
+app.add_handler(trade_conv)
         fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)],
         allow_reentry=True
     )
