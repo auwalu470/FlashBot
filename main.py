@@ -31,8 +31,13 @@ from fund_handlers import (
 from wallet_handlers import (
     wallet_menu, wallet_select, select_wallet_action, rename_wallet_start, rename_wallet_save,
     wallet_import_start, wallet_import_key, wallet_export_start, 
-    wallet_security, wallet_security_save, wallet_verify_action, 
-    cancel_wallet, AWAIT_IMPORT_KEY, AWAIT_VERIFY_PIN, AWAIT_CHANGE_PIN, AWAIT_RENAME
+    wallet_security, set_pin_start, set_pin_receive, set_pin_confirm, 
+    change_pin_start, change_pin_old_receive, change_pin_new_receive, change_pin_confirm,
+    wallet_verify_action, cancel_wallet, 
+    AWAIT_IMPORT_KEY, AWAIT_VERIFY_PIN, AWAIT_RENAME,
+    AWAIT_SET_PIN_NEW, AWAIT_SET_PIN_REPEAT,
+    AWAIT_CHANGE_PIN_OLD, AWAIT_CHANGE_PIN_NEW, AWAIT_CHANGE_PIN_REPEAT
+)
 )
 from settings_handlers import (
     settings_command, set_fees, menu_slip, menu_pri, set_amounts, amt_buy, amt_sell,
@@ -130,12 +135,45 @@ def main():
 
     # --- Wallet Conversation ---
     wallet_conv = ConversationHandler(
-        entry_points=[
-            CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
-            CallbackQueryHandler(wallet_export_start, pattern="^wallet_export$"),
-            CallbackQueryHandler(wallet_security, pattern="^wallet_security$"),
-            CallbackQueryHandler(rename_wallet_start, pattern="^ren_w_"),
-        ],
+    entry_points=[
+        CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
+        CallbackQueryHandler(wallet_export_start, pattern="^wallet_export$"),
+        CallbackQueryHandler(set_pin_start, pattern="^sec_set_pin$"),
+        CallbackQueryHandler(change_pin_start, pattern="^sec_change_pin$"),
+        CallbackQueryHandler(rename_wallet_start, pattern="^ren_w_"),
+    ],
+    states={
+        AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_key)],
+        AWAIT_VERIFY_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_verify_action)],
+        AWAIT_RENAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, rename_wallet_save)],
+        
+        # New Set/Change PIN States
+        AWAIT_SET_PIN_NEW: [MessageHandler(filters.TEXT & ~filters.COMMAND, set_pin_receive)],
+        AWAIT_SET_PIN_REPEAT: [MessageHandler(filters.TEXT & ~filters.COMMAND, set_pin_confirm)],
+        AWAIT_CHANGE_PIN_OLD: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_old_receive)],
+        AWAIT_CHANGE_PIN_NEW: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_new_receive)],
+        AWAIT_CHANGE_PIN_REPEAT: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_confirm)],
+    },
+    fallbacks=[CommandHandler("cancel", cancel_wallet)],
+    allow_reentry=True
+)
+app.add_handler(wallet_conv)
+    states={
+        AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_key)],
+        AWAIT_VERIFY_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_verify_action)],
+        AWAIT_RENAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, rename_wallet_save)],
+        
+        # New Set/Change PIN States
+        AWAIT_SET_PIN_NEW: [MessageHandler(filters.TEXT & ~filters.COMMAND, set_pin_receive)],
+        AWAIT_SET_PIN_REPEAT: [MessageHandler(filters.TEXT & ~filters.COMMAND, set_pin_confirm)],
+        AWAIT_CHANGE_PIN_OLD: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_old_receive)],
+        AWAIT_CHANGE_PIN_NEW: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_new_receive)],
+        AWAIT_CHANGE_PIN_REPEAT: [MessageHandler(filters.TEXT & ~filters.COMMAND, change_pin_confirm)],
+    },
+    fallbacks=[CommandHandler("cancel", cancel_wallet)],
+    allow_reentry=True
+)
+app.add_handler(wallet_conv)
         states={
             AWAIT_IMPORT_KEY: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_import_key)],
             AWAIT_VERIFY_PIN: [MessageHandler(filters.TEXT & ~filters.COMMAND, wallet_verify_action)],
@@ -185,6 +223,7 @@ def main():
     app.add_handler(CallbackQueryHandler(fund_deposit, pattern="^fund_deposit$"))
 
     # --- Position, Wallet & Settings Menus ---
+    app.add_handler(CallbackQueryHandler(wallet_security, pattern="^wallet_security$"))
     app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
     app.add_handler(CallbackQueryHandler(wallet_menu, pattern="^wallet_menu$"))
     app.add_handler(CallbackQueryHandler(wallet_select, pattern="^wallet_select$"))
