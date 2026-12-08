@@ -2,116 +2,150 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
 from security import import_wallet, export_wallet, set_pin, verify_pin, pin_enabled, get_wallet
+import aiosqlite
+from config import DB_PATH
 
-AWAIT_IMPORT_KEY = 300
-AWAIT_SET_PIN = 301
-AWAIT_VERIFY_PIN_EXPORT = 302
+AWAIT_IMPORT_KEY, AWAIT_SET_PIN, AWAIT_VERIFY_PIN, AWAIT_CHANGE_PIN, AWAIT_RENAME = 300, 301, 302, 303, 304
 
 async def wallet_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     if query: await query.answer()
-    
-    user_id = query.from_user.id if query else update.effective_user.id
-    wallet = await get_wallet(user_id)
-    has_pin = await pin_enabled(user_id)
+    uid = query.from_user.id if query else update.effective_user.id
+    has_pin = await pin_enabled(uid)
+    wallet = await get_wallet(uid)
     
     wallet_status = f"`{wallet[:6]}...{wallet[-4:]}`" if wallet else "❌ Not Linked"
-    pin_status = "🔒 Enabled" if has_pin else "🔓 Disabled"
-    
     text = (
-        f"👛 **Wallet Management**\n\n"
-        f"**Wallet:** {wallet_status}\n"
-        f"**Security PIN:** {pin_status}\n\n"
-        f"Import your Solana wallet to trade, and set a PIN to secure withdrawals."
+        f"💳 **Wallet Settings**\n\n"
+        f"**Active Wallet:** {wallet_status}\n"
+        f"**Security PIN:** {'🔐 Enabled' if has_pin else '🔓 Disabled'}\n\n"
+        f"Select an option below:"
     )
-    
     keyboard = [
-        [InlineKeyboardButton("📥 Import Wallet", callback_data="wallet_import")],
-        [InlineKeyboardButton("🔑 Export Wallet", callback_data="wallet_export")],
-        [InlineKeyboardButton("🔒 Set PIN", callback_data="wallet_set_pin")],
-        [InlineKeyboardButton("⬅️ Back to Settings", callback_data="settings")]
+        [InlineKeyboardButton("📥 Import", callback_data="wallet_import"), InlineKeyboardButton("📤 Export", callback_data="wallet_export")],
+        [InlineKeyboardButton("🔐 Security", callback_data="wallet_security"), InlineKeyboardButton("🛍️ Select Wallet", callback_data="wallet_select")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="settings")]
     ]
+    if query: await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    else: await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+
+async def wallet_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    uid = query.from_user.id
     
-    if query:
-        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
-    else:
-        await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("SELECT id, wallet_name, is_active FROM user_wallets WHERE telegram_id = ?", (uid,)) as cur:
+            wallets = await cur.fetchall()
+            
+    if not wallets:
+        await query.edit_message_text("⚠️ You have no wallets imported yet. Please Import a wallet first.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📥 Import", callback_data="wallet_import")], [InlineKeyboardButton("⬅️ Back", callback_data="wallet_menu")]]))
+        return
+        
+    keyboard = []
+    for w in wallets:
+        star = "⭐ " if w["is_active"] else ""
+        # Maballin zabi da maballin rename a layi daya
+        keyboard.append([
+            InlineKeyboardButton(f"{star}{w['wallet_name']}", callback_data=f"sel_w_{w['id']}"),
+            InlineKeyboardButton("🔧", callback_data=f"ren_w_{w['id']}")
+        ])
+    keyboard.append([InlineKeyboardButton("⬅️ Back", callback_data="wallet_menu")])
+    await query.edit_message_text("🛍️ **Select Trading Wallet**\n⭐ = Active Wallet\n🔧 = Rename Wallet", reply_markup=InlineKeyboardMarkup(keyboard))
+
+async def select_wallet_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    w_id = int(query.data.replace("sel_w_", ""))
+    uid = query.from_user.id
+    
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("UPDATE user_wallets SET is_active = 0 WHERE telegram_id = ?", (uid,))
+        await db.execute("UPDATE user_wallets SET is_active = 1 WHERE id = ? AND telegram_id = ?", (w_id, uid))
+        await db.commit()
+    await wallet_select(update, context)
+
+async def rename_wallet_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    context.user_data["rename_id"] = int(query.data.replace("ren_w_", ""))
+    await query.edit_message_text("🔧 Send a new name for this wallet (e.g., `Main Wallet`, `Sniper`, `Degen`):\n\n/cancel to abort.")
+    return AWAIT_RENAME
+
+async def rename_wallet_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    name = update.message.text.strip()[:20]
+    w_id = context.user_data.get("rename_id")
+    uid = update.effective_user.id
+    
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("UPDATE user_wallets SET wallet_name = ? WHERE id = ? AND telegram_id = ?", (name, w_id, uid))
+        await db.commit()
+    await update.message.reply_text("✅ Wallet renamed successfully!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Back to Wallets", callback_data="wallet_select")]]))
+    return ConversationHandler.END
+
+# (Security & Import/Export suna nan kamar yadda muka tattauna a baya, amma an gyara Import din don ya ajiye a user_wallets)
+async def wallet_security(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query; await query.answer()
+    await query.edit_message_text("🔐 **Security PIN**\n\nSend your **new 6-digit PIN** (or /cancel to abort):"); return AWAIT_CHANGE_PIN
+
+async def wallet_security_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    pin = update.message.text.strip()
+    if not (pin.isdigit() and len(pin) == 6): await update.message.reply_text("❌ PIN must be 6 digits."); return AWAIT_CHANGE_PIN
+    await set_pin(update.effective_user.id, pin); await update.message.delete()
+    await update.message.reply_text("✅ PIN Changed!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Back", callback_data="wallet_menu")]])); return ConversationHandler.END
 
 async def wallet_import_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    query = update.callback_query
-    await query.answer()
-    await query.edit_message_text("📥 **Import Wallet**\n\nSend your Solana **Private Key** (Base58 format).\n\n⚠️ *Make sure no one is watching your screen.*\n\n/cancel to abort.")
-    return AWAIT_IMPORT_KEY
+    query = update.callback_query; await query.answer()
+    await query.edit_message_text("📥 **Import Wallet**\n\nSend your Solana **Private Key**:\n\n/cancel to abort."); return AWAIT_IMPORT_KEY
 
-async def wallet_import_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    private_key = update.message.text.strip()
-    user_id = update.effective_user.id
-    
-    try:
-        await import_wallet(user_id, private_key)
-        await update.message.delete()
-        await update.message.reply_text("✅ **Wallet Imported Successfully!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Back to Wallet", callback_data="wallet_menu")]]))
-    except Exception as e:
-        await update.message.reply_text(f"❌ Invalid Private Key.\nError: `{e}`", parse_mode=ParseMode.MARKDOWN)
-    
-    return ConversationHandler.END
-
-async def wallet_set_pin_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    query = update.callback_query
-    await query.answer()
-    await query.edit_message_text("🔒 **Set Security PIN**\n\nSend a **6-digit PIN** (e.g., 123456).\n\nThis will be required for Transfers and Withdrawals.\n\n/cancel to abort.")
-    return AWAIT_SET_PIN
-
-async def wallet_set_pin_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    pin = update.message.text.strip()
-    
-    if not (pin.isdigit() and len(pin) == 6):
-        await update.message.reply_text("❌ PIN must be exactly 6 digits. Try again:")
-        return AWAIT_SET_PIN
-        
-    user_id = update.effective_user.id
-    await set_pin(user_id, pin)
-    
+async def wallet_import_key(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    key = update.message.text.strip()
+    context.user_data["temp_priv_key"] = key
     await update.message.delete()
-    await update.message.reply_text("✅ **PIN set successfully!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Back to Wallet", callback_data="wallet_menu")]]))
+    if await pin_enabled(update.effective_user.id):
+        context.user_data["pending_action"] = "import"
+        await update.message.reply_text("🔒 Enter your **6-digit PIN** to confirm Import:\n\n/cancel to abort."); return AWAIT_VERIFY_PIN
+    else: return await save_imported_wallet(update, context)
+
+async def wallet_verify_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    pin = update.message.text.strip()
+    user_id = update.effective_user.id
+    await update.message.delete()
+    if not await verify_pin(user_id, pin):
+        await update.message.reply_text("❌ Incorrect PIN."); return ConversationHandler.END
+    if context.user_data.get("pending_action") == "import": return await save_imported_wallet(update, context)
+    elif context.user_data.get("pending_action") == "export": return await show_private_key(update, context)
     return ConversationHandler.END
+
+async def save_imported_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    key = context.user_data.get("temp_priv_key")
+    user_id = update.effective_user.id
+    try:
+        from security import encrypt_private_key
+        enc = encrypt_private_key(key, user_id)
+        async with aiosqlite.connect(DB_PATH) as db:
+            # Idan shine wallet na farko, a saka shi a matsayin Active
+            async with db.execute("SELECT COUNT(*) FROM user_wallets WHERE telegram_id = ?", (user_id,)) as cur:
+                count = (await cur.fetchone())[0]
+            is_active = 1 if count == 0 else 0
+            await db.execute("INSERT INTO user_wallets (telegram_id, encrypted_key, is_active) VALUES (?, ?, ?)", (user_id, enc, is_active))
+            await db.commit()
+        await update.message.reply_text("✅ **Wallet Imported!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Back to Wallet", callback_data="wallet_menu")]]))
+    except Exception as e:
+        await update.message.reply_text(f"❌ Invalid Private Key: `{e}`", parse_mode=ParseMode.MARKDOWN)
+    context.user_data.clear(); return ConversationHandler.END
 
 async def wallet_export_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    query = update.callback_query
-    await query.answer()
-    user_id = query.from_user.id
-    
-    if not await pin_enabled(user_id):
-        return await show_private_key(update, context)
-        
-    await query.edit_message_text("🔒 Enter your 6-digit **Security PIN** to reveal your Private Key:\n\n/cancel to abort.")
-    return AWAIT_VERIFY_PIN_EXPORT
-
-async def wallet_export_verify(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    pin = update.message.text.strip()
-    user_id = update.effective_user.id
-    
-    if await verify_pin(user_id, pin):
-        await update.message.delete()
-        return await show_private_key(update, context)
-    else:
-        await update.message.reply_text("❌ Incorrect PIN. Aborting.")
-        return ConversationHandler.END
+    query = update.callback_query; await query.answer()
+    if not await pin_enabled(query.from_user.id): return await show_private_key(update, context)
+    context.user_data["pending_action"] = "export"
+    await query.edit_message_text("🔒 Enter your **6-digit PIN** to reveal Private Key:\n\n/cancel to abort."); return AWAIT_VERIFY_PIN
 
 async def show_private_key(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    user_id = update.effective_user.id
-    priv_key = await export_wallet(user_id)
-    
-    if not priv_key:
-        await update.message.reply_text("❌ No wallet found. Please import one.")
-        return ConversationHandler.END
-        
-    await update.message.reply_text(
-        f"🔑 **Your Private Key:**\n\n`{priv_key}`\n\n⚠️ **DELETE THIS MESSAGE IMMEDIATELY!**",
-        parse_mode=ParseMode.MARKDOWN
-    )
-    return ConversationHandler.END
+    priv_key = await get_wallet(update.effective_user.id)
+    if not priv_key: await update.message.reply_text("❌ No wallet found."); return ConversationHandler.END
+    await update.message.reply_text(f"🔑 **Private Key:**\n\n`{priv_key}`\n\n⚠️ **DELETE IMMEDIATELY!**", parse_mode=ParseMode.MARKDOWN); return ConversationHandler.END
 
 async def cancel_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    await update.message.reply_text("❌ Cancelled.")
-    return ConversationHandler.END
+    await update.message.reply_text("❌ Cancelled."); return ConversationHandler.END
