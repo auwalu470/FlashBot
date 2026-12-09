@@ -1,5 +1,5 @@
 import os
-from sol_trade_sdk import TradingClient, TradeConfig, SwqosConfig, SwqosRegion, TradeTokenType, SimpleBuyParams, SimpleSellParams
+from sol_trade_sdk import TradingClient, TradeConfig, SwqosConfig, SwqosRegion, SwqosType
 from settings_manager import get_settings
 
 _client: TradingClient | None = None
@@ -10,7 +10,7 @@ def get_client() -> TradingClient:
         _client = TradingClient(
             rpc_url=os.getenv("SOLANA_RPC_URL"),
             private_key=os.getenv("WALLET_PRIVATE_KEY"),
-            config=TradeConfig(swqos=SwqosConfig(region=SwqosRegion.DEFAULT)),
+            config=TradeConfig(swqos=SwqosConfig(type=SwqosType.DEFAULT, region=SwqosRegion.DEFAULT)),
         )
     return _client
 
