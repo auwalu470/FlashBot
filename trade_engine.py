@@ -1,6 +1,6 @@
 import os
 import logging
-from sol_trade_sdk import TradingClient, TradeConfig, SwqosConfig, TradeTokenType, SimpleBuyParams, SimpleSellParams
+from sol_trade_sdk import TradingClient, TradeConfig, TradeTokenType, SimpleBuyParams, SimpleSellParams
 from settings_manager import get_settings
 
 logger = logging.getLogger(__name__)
@@ -12,11 +12,9 @@ def get_client():
     if _client is None:
         rpc_url = os.getenv("SOLANA_RPC_URL")
         
-        # In version 9.0.1, SwqosConfig for "Default" does not accept rpc_url.
-        # The RPC URL is passed to TradeConfig instead.
-        swqos_configs = [
-            SwqosConfig(type="Default")
-        ]
+        # Yin amfani da swqos_configs fanko zai sa SDK yayi amfani da RPC dinka kai tsaye.
+        # Wannan shine mafita mafi sauki kuma tabbaci a sabuwar sigar.
+        swqos_configs = []
         
         _client = TradingClient(
             rpc_url=rpc_url,
