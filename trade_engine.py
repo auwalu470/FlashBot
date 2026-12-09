@@ -1,7 +1,7 @@
 import os
 import logging
-from solana.keypair import Keypair
-from sol_trade_sdk import TradingClient, TradeConfig, SwqosConfig, SwqosRegion, TradeTokenType, SimpleBuyParams, SimpleSellParams
+from solders.keypair import Keypair  # <--- An gyara wannan layin a nan
+from sol_trade_sdk import TradingClient, TradeConfig, SwqosConfig, TradeTokenType, SimpleBuyParams, SimpleSellParams
 from settings_manager import get_settings
 
 logger = logging.getLogger(__name__)
