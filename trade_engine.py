@@ -1,7 +1,6 @@
 import os
 import logging
-from sol_trade_sdk import TradingClient, TradeConfig
-from sol_trade_sdk.types import TradeTokenType, SimpleBuyParams, SimpleSellParams
+from sol_trade_sdk import TradingClient, TradeConfig, TradeTokenType, SimpleBuyParams, SimpleSellParams
 from settings_manager import get_settings
 
 logger = logging.getLogger(__name__)
@@ -15,7 +14,6 @@ def get_client():
             private_key=os.getenv("WALLET_PRIVATE_KEY", ""),
             config=TradeConfig(
                 default_slippage_bps=100,  # Slippage na asali (1%)
-                # An cire swqos a nan domin ya dace da version 9.0.1
             ),
         )
     return _client
