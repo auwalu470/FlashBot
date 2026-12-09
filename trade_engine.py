@@ -1,23 +1,32 @@
 import os
-from sol_trade_sdk import TradingClient, TradeConfig, SwqosConfig, SwqosRegion, SwqosType
+import logging
+from sol_trade_sdk import TradingClient, TradeConfig
+from sol_trade_sdk.types import TradeTokenType, SimpleBuyParams, SimpleSellParams
 from settings_manager import get_settings
 
-_client: TradingClient | None = None
+logger = logging.getLogger(__name__)
+_client = None
 
-def get_client() -> TradingClient:
+def get_client():
     global _client
     if _client is None:
         _client = TradingClient(
             rpc_url=os.getenv("SOLANA_RPC_URL"),
-            private_key=os.getenv("WALLET_PRIVATE_KEY"),
-            config=TradeConfig(swqos=SwqosConfig(type=SwqosType.DEFAULT, region=SwqosRegion.DEFAULT)),
+            private_key=os.getenv("WALLET_PRIVATE_KEY", ""),
+            config=TradeConfig(
+                default_slippage_bps=100,  # Slippage na asali (1%)
+                # An cire swqos a nan domin ya dace da version 9.0.1
+            ),
         )
     return _client
 
 async def buy_with_usdc(user_id: int, token_mint: str, amount_usdc: float) -> dict:
     settings = await get_settings(user_id)
     client = get_client()
-    client.config.priority_fee_lamports = settings.priority_fee_lamports
+    
+    # A sabuwar sigar, ana amfani da priority_fee a nan
+    if hasattr(client.config, 'priority_fee_lamports'):
+        client.config.priority_fee_lamports = settings.priority_fee_lamports
 
     params = SimpleBuyParams(
         input_token_type=TradeTokenType.USDC,
@@ -34,7 +43,9 @@ async def buy_with_usdc(user_id: int, token_mint: str, amount_usdc: float) -> di
 async def sell_to_usdc(user_id: int, token_mint: str, amount_tokens: int) -> dict:
     settings = await get_settings(user_id)
     client = get_client()
-    client.config.priority_fee_lamports = settings.priority_fee_lamports
+    
+    if hasattr(client.config, 'priority_fee_lamports'):
+        client.config.priority_fee_lamports = settings.priority_fee_lamports
 
     params = SimpleSellParams(
         input_mint=token_mint,
