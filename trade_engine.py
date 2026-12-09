@@ -1,7 +1,7 @@
 import os
 import logging
-from solders.keypair import Keypair  # <--- An gyara wannan layin a nan
-from sol_trade_sdk import TradingClient, TradeConfig, SwqosConfig, TradeTokenType, SimpleBuyParams, SimpleSellParams
+from solders.keypair import Keypair
+from sol_trade_sdk import TradingClient, TradeConfig, TradeTokenType, SimpleBuyParams, SimpleSellParams
 from settings_manager import get_settings
 
 logger = logging.getLogger(__name__)
@@ -14,16 +14,10 @@ def get_client():
         rpc_url = os.getenv("SOLANA_RPC_URL")
         private_key = os.getenv("WALLET_PRIVATE_KEY", "")
         
-        # Create the payer Keypair from your private key
         payer = Keypair.from_base58_string(private_key)
-        
-        # Configure SWQoS (can be left empty for default RPC)
         swqos_configs = []
-        
-        # Create TradeConfig
         trade_config = TradeConfig(rpc_url, swqos_configs)
         
-        # Initialize TradingClient with payer and config
         _client = TradingClient(payer, trade_config)
     return _client
 
@@ -36,7 +30,7 @@ async def buy_with_usdc(user_id: int, token_mint: str, amount_usdc: float) -> di
         client.config.priority_fee_lamports = settings.priority_fee_lamports
 
     params = SimpleBuyParams(
-        input_token_type=TradeTokenType.USDC,
+        pay_with=TradeTokenType.USDC,
         input_token_amount=int(amount_usdc * 1_000_000),
         mint=token_mint,
         slippage_basis_points=None if settings.auto_slippage else settings.slippage_bps,
@@ -56,8 +50,8 @@ async def sell_to_usdc(user_id: int, token_mint: str, amount_tokens: int) -> dic
         client.config.priority_fee_lamports = settings.priority_fee_lamports
 
     params = SimpleSellParams(
+        receive_as=TradeTokenType.USDC,
         input_mint=token_mint,
-        output_token_type=TradeTokenType.USDC,
         amount=amount_tokens,
         slippage_basis_points=None if settings.auto_slippage else settings.slippage_bps,
     )
