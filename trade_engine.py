@@ -1,6 +1,7 @@
 import os
 import logging
-from sol_trade_sdk import TradingClient, TradeConfig, TradeTokenType, SimpleBuyParams, SimpleSellParams
+from solana.keypair import Keypair
+from sol_trade_sdk import TradingClient, TradeConfig, SwqosConfig, SwqosRegion, TradeTokenType, SimpleBuyParams, SimpleSellParams
 from settings_manager import get_settings
 
 logger = logging.getLogger(__name__)
@@ -11,16 +12,19 @@ def get_client():
     global _client
     if _client is None:
         rpc_url = os.getenv("SOLANA_RPC_URL")
+        private_key = os.getenv("WALLET_PRIVATE_KEY", "")
         
-        # Yin amfani da swqos_configs fanko zai sa SDK yayi amfani da RPC dinka kai tsaye.
-        # Wannan shine mafita mafi sauki kuma tabbaci a sabuwar sigar.
+        # Create the payer Keypair from your private key
+        payer = Keypair.from_base58_string(private_key)
+        
+        # Configure SWQoS (can be left empty for default RPC)
         swqos_configs = []
         
-        _client = TradingClient(
-            rpc_url=rpc_url,
-            private_key=os.getenv("WALLET_PRIVATE_KEY", ""),
-            config=TradeConfig(rpc_url, swqos_configs),
-        )
+        # Create TradeConfig
+        trade_config = TradeConfig(rpc_url, swqos_configs)
+        
+        # Initialize TradingClient with payer and config
+        _client = TradingClient(payer, trade_config)
     return _client
 
 async def buy_with_usdc(user_id: int, token_mint: str, amount_usdc: float) -> dict:
