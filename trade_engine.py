@@ -12,10 +12,10 @@ def get_client():
     if _client is None:
         rpc_url = os.getenv("SOLANA_RPC_URL")
         
-        # Configure Swqos (Solana Web3 Quality of Service)
-        # Using "Default" will fallback to the provided RPC
+        # In version 9.0.1, SwqosConfig for "Default" does not accept rpc_url.
+        # The RPC URL is passed to TradeConfig instead.
         swqos_configs = [
-            SwqosConfig(type="Default", rpc_url=rpc_url)
+            SwqosConfig(type="Default")
         ]
         
         _client = TradingClient(
@@ -30,13 +30,12 @@ async def buy_with_usdc(user_id: int, token_mint: str, amount_usdc: float) -> di
     settings = await get_settings(user_id)
     client = get_client()
     
-    # Apply user's priority fee setting
     if hasattr(client.config, 'priority_fee_lamports'):
         client.config.priority_fee_lamports = settings.priority_fee_lamports
 
     params = SimpleBuyParams(
         input_token_type=TradeTokenType.USDC,
-        input_token_amount=int(amount_usdc * 1_000_000), # Convert to raw units (6 decimals)
+        input_token_amount=int(amount_usdc * 1_000_000),
         mint=token_mint,
         slippage_basis_points=None if settings.auto_slippage else settings.slippage_bps,
     )
@@ -51,7 +50,6 @@ async def sell_to_usdc(user_id: int, token_mint: str, amount_tokens: int) -> dic
     settings = await get_settings(user_id)
     client = get_client()
     
-    # Apply user's priority fee setting
     if hasattr(client.config, 'priority_fee_lamports'):
         client.config.priority_fee_lamports = settings.priority_fee_lamports
 
