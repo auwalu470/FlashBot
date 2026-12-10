@@ -1,7 +1,4 @@
-from trade_ui import (
-    trade_menu, select_mode, back_to_trade, receive_token_address, 
-    toggle_side, show_market_ui, show_swap_ui, show_limit_ui
-)import os
+import os
 import logging
 import threading
 import asyncio
@@ -70,9 +67,6 @@ from daily_summary import send_daily_summaries
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# ==========================================
-# WEB SERVER FOR RENDER HEALTH CHECK
-# ==========================================
 class HealthCheckHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -85,17 +79,11 @@ def run_health_server():
     server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
     server.serve_forever()
 
-# ==========================================
-# GLOBAL HANDLERS (An matsar da su nan don gyara matsalar)
-# ==========================================
 async def back_to_menu(update, context):
     query = update.callback_query
     await query.answer()
     await query.message.reply_text("Menu:", reply_markup=get_main_menu_keyboard())
 
-# ==========================================
-# APPLICATION SETUP
-# ==========================================
 async def post_init(app):
     await init_fee_db()
     await init_extended_db()
@@ -120,11 +108,7 @@ def main():
 
     app = Application.builder().token(TOKEN).post_init(post_init).build()
 
-    # ==========================================
-    # 1. CONVERSATIONS
-    # ==========================================
-    
-    # --- Wallet Conversation ---
+    # 1. Conversations
     wallet_conv = ConversationHandler(
         entry_points=[
             CallbackQueryHandler(wallet_import_start, pattern="^wallet_import$"),
@@ -148,7 +132,6 @@ def main():
     )
     app.add_handler(wallet_conv)
 
-    # --- Fund Conversation ---
     fund_conv = ConversationHandler(
         entry_points=[
             CallbackQueryHandler(fund_transfer_start, pattern="^fund_transfer$"),
@@ -168,23 +151,21 @@ def main():
     )
     app.add_handler(fund_conv)
 
-    # --- Trade Conversation (Trading Panel) ---
     trade_conv = ConversationHandler(
         entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
         states={
-            AWAIT_TOKEN_ADDRESS: [
+            "AWAIT_TOKEN": [
+                CallbackQueryHandler(select_mode, pattern="^mode_"),
+                CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
+                CallbackQueryHandler(toggle_side, pattern="^side_"),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
-                CallbackQueryHandler(toggle_trade_mode, pattern="^toggle_to_"),
-                CallbackQueryHandler(execute_trade_action, pattern="^exec_"),
-                CallbackQueryHandler(back_to_menu, pattern="^back$")
             ],
         },
-        fallbacks=[CommandHandler("cancel", cancel_trade)],
+        fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)],
         allow_reentry=True
     )
     app.add_handler(trade_conv)
 
-    # --- Settings Conversation ---
     settings_conv = ConversationHandler(
         entry_points=[
             CallbackQueryHandler(slip_custom_start, pattern="^slip_custom$"),
@@ -203,18 +184,17 @@ def main():
     )
     app.add_handler(settings_conv)
 
-    # ==========================================
-    # 2. BASIC COMMANDS & MENUS
-    # ==========================================
+    # 2. Commands & Menus
     app.add_handler(CommandHandler("start", start_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CallbackQueryHandler(start_cmd, pattern="^refresh_dashboard$"))
-    
     app.add_handler(CallbackQueryHandler(back_to_menu, pattern="^back$"))
 
+    # 3. Features
     app.add_handler(CallbackQueryHandler(positions_command, pattern="^positions$"))
+    app.add_handler(CallbackQueryHandler(fund_menu, pattern="^fund_menu$"))
+    app.add_handler(CallbackQueryHandler(fund_deposit, pattern="^fund_deposit$"))
     
-    # --- Wallet & Settings Menus ---
     app.add_handler(CallbackQueryHandler(wallet_menu, pattern="^wallet_menu$"))
     app.add_handler(CallbackQueryHandler(wallet_security, pattern="^wallet_security$"))
     app.add_handler(CallbackQueryHandler(wallet_select, pattern="^wallet_select$"))
@@ -233,7 +213,6 @@ def main():
     app.add_handler(CallbackQueryHandler(sell_reset, pattern="^sell_reset$"))
     app.add_handler(CallbackQueryHandler(toggle_setting, pattern="^toggle_"))
 
-    # --- Sauran Features ---
     app.add_handler(CallbackQueryHandler(limits_command, pattern="^active_orders$"))
     app.add_handler(CallbackQueryHandler(history_command, pattern="^history$"))
     app.add_handler(CallbackQueryHandler(scan_trending, pattern="^scanner_menu$"))
@@ -241,13 +220,10 @@ def main():
     app.add_handler(CallbackQueryHandler(auto_trade_menu, pattern="^auto_trade_menu$"))
     app.add_handler(CallbackQueryHandler(tracker_menu, pattern="^tracker$"))
     
-    # --- Info Handlers ---
     app.add_handler(CallbackQueryHandler(referral_command, pattern="^referral$"))
     app.add_handler(CallbackQueryHandler(help_cmd, pattern="^help$"))
     
-    # ==========================================
-    # 3. JOBS & POLLING
-    # ==========================================
+    # 4. Jobs & Polling
     if app.job_queue:
         import datetime
         app.job_queue.run_daily(send_daily_summaries, time=datetime.time(hour=8, minute=0, tzinfo=datetime.timezone.utc))
