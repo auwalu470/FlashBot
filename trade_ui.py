@@ -11,6 +11,7 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["trade_mode"] = "market"
     context.user_data["side"] = "buy"
     context.user_data["toggle"] = "mcap"
+    context.user_data["selected_amt"] = "$5" # Default amount
 
     text = "Please Send the **Token Mint Address** you want to trade:"
     keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
@@ -28,11 +29,8 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
         await update.message.reply_text("❌ Invalid Token Address. Try again:")
         return "AWAIT_TOKEN"
     
-    # Goge tsohon sakon da aka tura address din domin ya duba tsafta
-    try:
-        await update.message.delete()
-    except Exception:
-        pass
+    try: await update.message.delete()
+    except Exception: pass
 
     context.user_data["mint"] = mint
     return await refresh_ui(update, context, is_new_message=True)
@@ -55,17 +53,17 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     query = update.callback_query
     if query and not is_new_message: await query.answer()
     mint, side, toggle = context.user_data.get("mint", "")[:4], context.user_data.get("side"), context.user_data.get("toggle")
+    selected = context.user_data.get("selected_amt", "$5")
 
     header = f"**{side.upper()} {mint}**\nCurrent {'Market Cap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\n"
     
     if side == "buy":
-        header += "**Buy Amount**"
-        # Anan na saka $5 $10 $15 $20 kai tsaye ba tare da Settings ba
+        header += f"**Buy Amount** (Selected: {selected})"
         amts = [
-            InlineKeyboardButton("✅ $5", callback_data="val_5"), 
-            InlineKeyboardButton("$10", callback_data="val_10"), 
-            InlineKeyboardButton("$15", callback_data="val_15"), 
-            InlineKeyboardButton("$20", callback_data="val_20"), 
+            InlineKeyboardButton(f"{'✅' if selected == '$5' else ''} $5", callback_data="val_$5"), 
+            InlineKeyboardButton(f"{'✅' if selected == '$10' else ''} $10", callback_data="val_$10"), 
+            InlineKeyboardButton(f"{'✅' if selected == '$15' else ''} $15", callback_data="val_$15"), 
+            InlineKeyboardButton(f"{'✅' if selected == '$20' else ''} $20", callback_data="val_$20"), 
             InlineKeyboardButton("✏️", callback_data="custom_input_amt")
         ]
         buttons = [
@@ -74,13 +72,12 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
             amts
         ]
     else:
-        header += "**Sell Amount**"
-        # Anan na saka 25%, 50%, 75%, 100% kai tsaye
+        header += f"**Sell Amount** (Selected: {selected})"
         pcts = [
-            InlineKeyboardButton("✅ 25%", callback_data="val_25"), 
-            InlineKeyboardButton("50%", callback_data="val_50"), 
-            InlineKeyboardButton("75%", callback_data="val_75"), 
-            InlineKeyboardButton("100%", callback_data="val_100"), 
+            InlineKeyboardButton(f"{'✅' if selected == '25%' else ''} 25%", callback_data="val_25%"), 
+            InlineKeyboardButton(f"{'✅' if selected == '50%' else ''} 50%", callback_data="val_50%"), 
+            InlineKeyboardButton(f"{'✅' if selected == '75%' else ''} 75%", callback_data="val_75%"), 
+            InlineKeyboardButton(f"{'✅' if selected == '100%' else ''} 100%", callback_data="val_100%"), 
             InlineKeyboardButton("✏️", callback_data="custom_input_amt")
         ]
         buttons = [
@@ -108,13 +105,57 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     buttons = [
         [InlineKeyboardButton("MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("✳️ LIMIT", callback_data="switch_mode_limit")],
         [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")],
-        [InlineKeyboardButton("✅ $5", callback_data="val_5"), InlineKeyboardButton("$10", callback_data="val_10"), InlineKeyboardButton("$15", callback_data="val_15"), InlineKeyboardButton("✏️", callback_data="custom_input_amt")],
+        [InlineKeyboardButton("✅ $5", callback_data="val_$5"), InlineKeyboardButton("$10", callback_data="val_$10"), InlineKeyboardButton("$15", callback_data="val_$15"), InlineKeyboardButton("✏️", callback_data="custom_input_amt")],
         [InlineKeyboardButton("Set Entry", callback_data="set_entry"), InlineKeyboardButton("Set TP", callback_data="set_tp"), InlineKeyboardButton("Set SL", callback_data="set_sl")],
         [InlineKeyboardButton("＋ Add TP", callback_data="add_tp"), InlineKeyboardButton("Expiry", callback_data="set_expiry")],
         [InlineKeyboardButton("📊 Chart", callback_data="chart")], 
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("Create Order", callback_data="confirm_limit"), InlineKeyboardButton("🔄", callback_data="refresh_ui")]
     ]
     await send_ui(update, context, header, buttons, is_new_message)
+
+# ================= 4. MABALLAN DA KE AMSA (Handlers) =================
+async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+    amount = query.data.replace("val_", "")
+    context.user_data["selected_amt"] = amount
+    return await refresh_ui(update, context)
+
+async def custom_amount_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+    await query.edit_message_text("✏️ **Send custom amount** (e.g., `7.5` for $7.5 or `30` for 30%):\n\n/cancel to abort.")
+    return "AWAIT_CUSTOM_AMT"
+
+async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    amount = update.message.text.strip()
+    try: await update.message.delete()
+    except Exception: pass
+    context.user_data["selected_amt"] = f"${amount}"
+    await update.message.reply_text(f"✅ Amount set to {amount}")
+    return await refresh_ui(update, context, is_new_message=True)
+
+async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+    mint = context.user_data.get("mint")
+    side = context.user_data.get("side")
+    amount = context.user_data.get("selected_amt")
+    
+    if not mint or not amount:
+        await query.edit_message_text("❌ Error: Missing token or amount. Please start over.")
+        return ConversationHandler.END
+        
+    await query.edit_message_text(
+        f"⏳ **Processing {side.upper()}...**\n\nToken: `{mint[:6]}...`\nAmount: `{amount}`\n\n_Waiting for trade engine connection..._",
+        parse_mode=ParseMode.MARKDOWN
+    )
+    return ConversationHandler.END
+
+async def not_ready(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer("This feature is coming soon!", show_alert=True)
+    return await refresh_ui(update, context)
 
 # ================= HELPER FUNCTIONS =================
 async def send_ui(update, context, text, buttons, is_new_message):
@@ -136,7 +177,7 @@ async def toggle_mcap_price(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     context.user_data["toggle"] = "price" if context.user_data.get("toggle") == "mcap" else "mcap"
     return await refresh_ui(update, context)
 
-# ================= 4. CHART HANDLER =================
+# ================= 5. CHART HANDLER =================
 async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
