@@ -5,7 +5,7 @@ def get_main_menu_keyboard() -> InlineKeyboardMarkup:
     keyboard = [
         # Layi na 1
         [
-            InlineKeyboardButton("💱 Trade / Swap", callback_data="trade_menu"),
+            InlineKeyboardButton("🟢 Buy/🔴Sell", callback_data="trade_menu"),
             InlineKeyboardButton("💼 Positions", callback_data="positions"),
         ],
 
