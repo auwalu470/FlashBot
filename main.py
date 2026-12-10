@@ -52,7 +52,7 @@ from settings_handlers import (
 
 from trade_ui import (
     trade_menu, back_to_trade, receive_token_address, refresh_ui, toggle_side, toggle_mcap_price,
-    show_market_ui, show_limit_ui, show_chart
+    show_market_ui, show_limit_ui, show_chart, switch_mode  # <--- Saka switch_mode a nan
 )
 
 from position_handlers import positions_command
@@ -160,6 +160,7 @@ def main():
         entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
         states={
             "AWAIT_TOKEN": [
+                CallbackQueryHandler(switch_mode, pattern="^switch_mode_"), # <--- Saka wannan
                 CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
                 CallbackQueryHandler(toggle_side, pattern="^side_"),
                 CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
