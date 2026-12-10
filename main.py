@@ -51,9 +51,10 @@ from settings_handlers import (
 )
 
 from trade_ui import (
-    trade_menu, select_mode, back_to_trade, receive_token_address, 
-    toggle_side, show_market_ui, show_limit_ui
+    trade_menu, back_to_trade, receive_token_address, refresh_ui, toggle_side, toggle_mcap_price,
+    show_market_ui, show_limit_ui, show_chart
 )
+
 from position_handlers import positions_command
 from limit_order_handlers import limits_command
 from history_handlers import history_command
@@ -82,6 +83,11 @@ async def back_to_menu(update, context):
     query = update.callback_query
     await query.answer()
     await query.message.reply_text("Menu:", reply_markup=get_main_menu_keyboard())
+
+async def catch_pasted_address(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = update.message.text.strip()
+    if 32 <= len(text) <= 44:
+        await update.message.reply_text("Please Click 🟢 Buy/🔴Sell and paste your contract address.")
 
 async def post_init(app):
     await init_fee_db()
@@ -154,9 +160,10 @@ def main():
         entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
         states={
             "AWAIT_TOKEN": [
-                CallbackQueryHandler(select_mode, pattern="^mode_"),
                 CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
                 CallbackQueryHandler(toggle_side, pattern="^side_"),
+                CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
+                CallbackQueryHandler(refresh_ui, pattern="^refresh_ui$"),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
             ],
         },
@@ -221,7 +228,13 @@ def main():
     
     app.add_handler(CallbackQueryHandler(referral_command, pattern="^referral$"))
     app.add_handler(CallbackQueryHandler(help_cmd, pattern="^help$"))
+    
+    # Chart Handler
+    app.add_handler(CallbackQueryHandler(show_chart, pattern="^chart$"))
+
+    # Catch Pasted Address
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, catch_pasted_address))
+    
     # 4. Jobs & Polling
     if app.job_queue:
         import datetime
@@ -238,10 +251,6 @@ def main():
         asyncio.set_event_loop(loop)
         
     app.run_polling()
-async def catch_pasted_address(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    text = update.message.text.strip()
-    # Idan rubutun yayi kama da Solana Address (tsawon 32-44)
-    if 32 <= len(text) <= 44:
-        await update.message.reply_text("Please Click 🟢 Buy/🔴Sell and paste your contract address.")
+
 if __name__ == "__main__":
     main()
