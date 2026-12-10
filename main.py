@@ -222,7 +222,7 @@ def main():
     
     app.add_handler(CallbackQueryHandler(referral_command, pattern="^referral$"))
     app.add_handler(CallbackQueryHandler(help_cmd, pattern="^help$"))
-    
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, catch_pasted_address))
     # 4. Jobs & Polling
     if app.job_queue:
         import datetime
@@ -239,6 +239,10 @@ def main():
         asyncio.set_event_loop(loop)
         
     app.run_polling()
-
+async def catch_pasted_address(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = update.message.text.strip()
+    # Idan rubutun yayi kama da Solana Address (tsawon 32-44)
+    if 32 <= len(text) <= 44:
+        await update.message.reply_text("Please Click 🟢 Buy/🔴Sell and paste your contract address.")
 if __name__ == "__main__":
     main()
