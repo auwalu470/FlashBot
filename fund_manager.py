@@ -87,3 +87,18 @@ def is_valid_wallet(addr: str) -> bool:
         return 32 <= len(addr) <= 44
     except Exception:
         return False
+async def get_token_balance(user_id: int, mint: str) -> int:
+    """Get the raw token balance for a specific mint."""
+    pk_b58 = await get_wallet(user_id)
+    if not pk_b58: return 0
+    
+    keypair = Keypair.from_base58_string(pk_b58)
+    mint_pubkey = PublicKey.from_string(mint)
+    ata = get_associated_token_address(keypair.pubkey(), mint_pubkey)
+
+    async with AsyncClient(SOLANA_RPC_URL, commitment=Confirmed) as client:
+        try:
+            resp = await client.get_token_account_balance(ata)
+            return int(resp.value.amount)
+    except Exception:
+            return 0
