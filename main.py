@@ -52,9 +52,8 @@ from settings_handlers import (
 
 from trade_ui import (
     trade_menu, select_mode, back_to_trade, receive_token_address, 
-    toggle_side, show_market_ui, show_swap_ui, show_limit_ui
+    toggle_side, show_market_ui, show_limit_ui
 )
-
 from position_handlers import positions_command
 from limit_order_handlers import limits_command
 from history_handlers import history_command
