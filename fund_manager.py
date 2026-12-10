@@ -7,7 +7,8 @@ from solders.keypair import Keypair
 from solders.pubkey import Pubkey as PublicKey
 from solders.transaction import Transaction
 from solders.message import Message
-from solana.system_program import transfer as sol_transfer, TransferParams
+# An gyara wannan layin a nan
+from solders.system_program import transfer as sol_transfer, TransferParams
 from spl.token.instructions import transfer_checked, get_associated_token_address
 from spl.token.constants import TOKEN_PROGRAM_ID
 
@@ -89,7 +90,6 @@ def is_valid_wallet(addr: str) -> bool:
         return False
 
 async def get_token_balance(user_id: int, mint: str) -> int:
-    """Get the raw token balance for a specific mint."""
     pk_b58 = await get_wallet(user_id)
     if not pk_b58: return 0
     
