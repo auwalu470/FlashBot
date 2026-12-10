@@ -1,7 +1,15 @@
 import os
 import logging
 from solders.keypair import Keypair
-from sol_trade_sdk import TradingClient, TradeConfig, TradeTokenType, SimpleBuyParams, SimpleSellParams
+from sol_trade_sdk import (
+    TradingClient, 
+    TradeConfig, 
+    TradeTokenType, 
+    SimpleBuyParams, 
+    SimpleSellParams,
+    BuyAmount,  # An ƙara wannan don sabon tsarin adadi
+    DexType     # Ana buƙatar sanin nau'in DEX (misali PumpSwap)
+)
 from settings_manager import get_settings
 
 logger = logging.getLogger(__name__)
@@ -29,9 +37,14 @@ async def buy_with_usdc(user_id: int, token_mint: str, amount_usdc: float) -> di
     if hasattr(client.config, 'priority_fee_lamports'):
         client.config.priority_fee_lamports = settings.priority_fee_lamports
 
+    # Sabon tsarin adadi: Ana amfani da BuyAmount maimakon input_token_amount
+    # Muna amfani da "ExactInput" domin kashe daidai adadin USDC ɗin da aka tanada.
+    buy_amount = BuyAmount.ExactInput(int(amount_usdc * 1_000_000))
+
     params = SimpleBuyParams(
+        dex_type=DexType.PumpSwap, # Dole ne a sanar da SDK nau'in DEX
         pay_with=TradeTokenType.USDC,
-        input_token_amount=int(amount_usdc * 1_000_000),
+        amount=buy_amount,
         mint=token_mint,
         slippage_basis_points=None if settings.auto_slippage else settings.slippage_bps,
     )
@@ -49,7 +62,9 @@ async def sell_to_usdc(user_id: int, token_mint: str, amount_tokens: int) -> dic
     if hasattr(client.config, 'priority_fee_lamports'):
         client.config.priority_fee_lamports = settings.priority_fee_lamports
 
+    # Hakanan ga Sell, ana amfani da SellAmount (a nan muna amfani da adadin token kai tsaye)
     params = SimpleSellParams(
+        dex_type=DexType.PumpSwap,
         receive_as=TradeTokenType.USDC,
         input_mint=token_mint,
         amount=amount_tokens,
