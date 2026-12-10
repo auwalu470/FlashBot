@@ -1,12 +1,12 @@
-from tracker import record_buy, record_sell
-from history import log_trade
-from fee_manager import has_traded_before, record_trade
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import ContextTypes
+from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
 from settings_manager import get_settings
 from trade_engine import buy_with_usdc, sell_to_usdc
 from fund_manager import get_token_balance
+from tracker import record_buy, record_sell
+from history import log_trade
+from fee_manager import has_traded_before, record_trade
 
 # ================= 1. MAIN TRADE MENU =================
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -17,7 +17,9 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["side"] = "buy"
     context.user_data["toggle"] = "mcap"
     context.user_data["selected_amt"] = "$5"
-    context.user_data["slip"] = 1.0 # Default slippage
+    context.user_data["slip"] = 1.0
+    context.user_data["tp"] = "Not Set"
+    context.user_data["sl"] = "Not Set"
 
     text = "Please Send the **Token Mint Address** you want to trade:"
     keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
@@ -58,6 +60,8 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     mint, side, toggle = context.user_data.get("mint", "")[:4], context.user_data.get("side"), context.user_data.get("toggle")
     selected = context.user_data.get("selected_amt", "$5")
     slip = context.user_data.get("slip", 1.0)
+    tp = context.user_data.get("tp", "Not Set")
+    sl = context.user_data.get("sl", "Not Set")
 
     header = f"**{side.upper()} {mint}**\nCurrent {'Market Cap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\n"
     
@@ -90,25 +94,15 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
             pcts
         ]
 
-    # Sabbin maballan Slippage (➖ da ➕)
-    slip_row = [
-        InlineKeyboardButton("➖", callback_data="dec_slip"), 
-        InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), 
-        InlineKeyboardButton("➕", callback_data="inc_slip")
-    ]
+    slip_row = [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")]
 
     buttons += [
-        [InlineKeyboardButton("Take Profit (TP1): 100%", callback_data="set_tp"), InlineKeyboardButton("＋ Add TP", callback_data="add_tp")],
-        [InlineKeyboardButton("Stop Loss (SL): 100%", callback_data="set_sl"), InlineKeyboardButton("Slippage", callback_data="set_slip")], # Anan an maye gurbin 1% da kalmar Slippage kawai
-        slip_row, # An saka sabon layin a nan
+        [InlineKeyboardButton(f"Take Profit (TP1): {tp}", callback_data="set_tp"), InlineKeyboardButton("＋ Add TP", callback_data="add_tp")],
+        [InlineKeyboardButton(f"Stop Loss (SL): {sl}", callback_data="set_sl")],
+        slip_row, 
         [InlineKeyboardButton("📊 Chart", callback_data="chart")], 
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("Confirm", callback_data="confirm_market")]
     ]
-    # Gyara na sama: Idan ana son SL da Slippage su kasance a layi daya, sai a saka slip_row a matsayin layi na daban.
-    # A nan na saka slip_row a layin kansa domin ya fito fili.
-
-    buttons = [b for b in buttons if b] # Share duk wani layin da bai da komai
-
     await send_ui(update, context, header, buttons, is_new_message)
 
 # ================= 3. LIMIT UI =================
@@ -117,20 +111,18 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     if query and not is_new_message: await query.answer()
     mint, side, toggle = context.user_data.get("mint", "")[:4], context.user_data.get("side"), context.user_data.get("toggle")
     slip = context.user_data.get("slip", 1.0)
+    tp = context.user_data.get("tp", "Not Set")
+    sl = context.user_data.get("sl", "Not Set")
     
-    header = f"**{side.upper()} LIMIT {mint}**\nCurrent {'Mcap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\nEntry: $100k\nTP1: $150k (+50%)\nSL: $75k (-25%)\nExpiry: 8h"
+    header = f"**{side.upper()} LIMIT {mint}**\nCurrent {'Mcap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\nEntry: $100k\nTP1: {tp}\nSL: {sl}\nExpiry: 8h"
     
-    slip_row = [
-        InlineKeyboardButton("➖", callback_data="dec_slip"), 
-        InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), 
-        InlineKeyboardButton("➕", callback_data="inc_slip")
-    ]
+    slip_row = [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")]
 
     buttons = [
         [InlineKeyboardButton("MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("✳️ LIMIT", callback_data="switch_mode_limit")],
         [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")],
         [InlineKeyboardButton("✅ $5", callback_data="val_$5"), InlineKeyboardButton("$10", callback_data="val_$10"), InlineKeyboardButton("$15", callback_data="val_$15"), InlineKeyboardButton("✏️", callback_data="custom_input_amt")],
-        [InlineKeyboardButton("Set Entry", callback_data="set_entry"), InlineKeyboardButton("Set TP", callback_data="set_tp"), InlineKeyboardButton("Set SL", callback_data="set_sl")],
+        [InlineKeyboardButton("Set Entry", callback_data="set_entry"), InlineKeyboardButton(f"Set TP: {tp}", callback_data="set_tp"), InlineKeyboardButton(f"Set SL: {sl}", callback_data="set_sl")],
         [InlineKeyboardButton("＋ Add TP", callback_data="add_tp"), InlineKeyboardButton("Expiry", callback_data="set_expiry")],
         slip_row,
         [InlineKeyboardButton("📊 Chart", callback_data="chart")], 
@@ -148,7 +140,7 @@ async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
 async def custom_amount_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
-    await query.edit_message_text("✏️ **Send custom amount** (e.g., `7.5` for $7.5 or `30` for 30%):\n\n/cancel to abort.")
+    await query.edit_message_text("✏️ **Send custom amount** (e.g., `7.5`):\n\n/cancel to abort.")
     return "AWAIT_CUSTOM_AMT"
 
 async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -159,28 +151,68 @@ async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await update.message.reply_text(f"✅ Amount set to {amount}")
     return await refresh_ui(update, context, is_new_message=True)
 
-# --- Sabbin Handlers na Slippage ---
 async def adjust_slippage(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
     action = query.data
-    
     current_slip = context.user_data.get("slip", 1.0)
     
-    if action == "inc_slip":
-        current_slip += 0.5
-    elif action == "dec_slip":
-        current_slip -= 0.5
+    if action == "inc_slip": current_slip += 0.5
+    elif action == "dec_slip": current_slip -= 0.5
         
-    # Iyakance shi tsakanin 0.1% zuwa 50%
     current_slip = max(0.1, min(current_slip, 50.0))
     context.user_data["slip"] = current_slip
-    
     return await refresh_ui(update, context)
 
 async def noop_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
+    return await refresh_ui(update, context)
+
+# --- Sabbin Handlers na TP/SL ---
+async def tp_input_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+    await query.edit_message_text("🎯 **Set Take Profit (TP)**\n\nSend the price (e.g., `0.005`) or percentage (e.g., `+50%`):\n\n/cancel to abort.")
+    return "AWAIT_TP_VALUE"
+
+async def tp_input_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    val = update.message.text.strip()
+    context.user_data["tp"] = val
+    await update.message.reply_text(f"✅ TP set to {val}")
+    return await refresh_ui(update, context, is_new_message=True)
+
+async def sl_input_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+    await query.edit_message_text("🛑 **Set Stop Loss (SL)**\n\nSend the price (e.g., `0.001`) or percentage (e.g., `-20%`):\n\n/cancel to abort.")
+    return "AWAIT_SL_VALUE"
+
+async def sl_input_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    val = update.message.text.strip()
+    context.user_data["sl"] = val
+    await update.message.reply_text(f"✅ SL set to {val}")
+    return await refresh_ui(update, context, is_new_message=True)
+
+async def add_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+    await query.edit_message_text("➕ **Add TP (TP2)**\n\nSend the price or percentage for TP2:\n\n/cancel to abort.")
+    return "AWAIT_ADD_TP_VALUE"
+
+async def add_tp_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    val = update.message.text.strip()
+    context.user_data["tp2"] = val
+    await update.message.reply_text(f"✅ TP2 set to {val}")
+    return await refresh_ui(update, context, is_new_message=True)
+
+async def cancel_conv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    await update.message.reply_text("❌ Cancelled.")
+    return ConversationHandler.END
+
+async def not_ready(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer("This feature is coming soon!", show_alert=True)
     return await refresh_ui(update, context)
 
 # --- Confirm Trade Handler ---
@@ -198,82 +230,40 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         await query.edit_message_text("❌ Error: Missing token. Please start over.")
         return ConversationHandler.END
         
-    await query.edit_message_text(f"⏳ **Processing {side.upper()}...**\n\nPlease wait, this may take a few seconds.", parse_mode=ParseMode.MARKDOWN)
+    await query.edit_message_text(f"⏳ **Processing {side.upper()}...**\n\nPlease wait...", parse_mode=ParseMode.MARKDOWN)
 
     try:
         if side == "buy":
             amount_usdc = float(amount_str.replace("$", ""))
             res = await buy_with_usdc(uid, mint, amount_usdc)
-            
             if res.get("success"):
-                # Adana a Tracker (Positions)
                 first_trade = not await has_traded_before(uid)
                 fee, _ = await record_trade(uid, res["signature"], amount_usdc, is_first_trade=first_trade)
-                
-                # Aproximate amount of tokens bought (based on current price if we had it, else placeholder)
-                # Ana bukatar mu yi amfani da price_feed don samun ainihin adadin, amma ga misali:
                 await record_buy(uid, mint, mint[:6], 1000000, 1.0, amount_usdc, amount_usdc)
-                
-                # Adana a History
-                await log_trade(
-                    user_id=uid, trade_id=res["signature"], side="buy",
-                    token_mint=mint, token_symbol=mint[:6],
-                    amount_raw=1000000, amount_ui=1.0, price_usd=amount_usdc,
-                    total_usdc=amount_usdc, fee_usdc=fee, slippage_bps=int(slip*100),
-                    tx_signature=res["signature"]
-                )
-                
+                await log_trade(user_id=uid, trade_id=res["signature"], side="buy", token_mint=mint, token_symbol=mint[:6], amount_raw=1000000, amount_ui=1.0, price_usd=amount_usdc, total_usdc=amount_usdc, fee_usdc=fee, slippage_bps=int(slip*100), tx_signature=res["signature"])
         else:
             token_balance = await get_token_balance(uid, mint)
             if token_balance <= 0:
-                await query.edit_message_text("❌ Error: You do not have any of this token to sell.")
+                await query.edit_message_text("❌ Error: You do not have this token.")
                 return ConversationHandler.END
-                
             if amount_str.endswith("%"):
                 pct = float(amount_str.replace("%", "")) / 100
                 amount_tokens = int(token_balance * pct)
             else:
                 amount_tokens = int(float(amount_str))
-                
             res = await sell_to_usdc(uid, mint, amount_tokens)
-            
             if res.get("success"):
-                # Adana a Tracker (Positions)
-                await record_sell(uid, mint, amount_tokens, amount_tokens / 1_000_000, 0) # Price na misali
-                
-                # Adana a History
-                await log_trade(
-                    user_id=uid, trade_id=res["signature"], side="sell",
-                    token_mint=mint, token_symbol=mint[:6],
-                    amount_raw=amount_tokens, amount_ui=amount_tokens / 1_000_000, price_usd=0,
-                    total_usdc=0, fee_usdc=0, slippage_bps=int(slip*100),
-                    tx_signature=res["signature"]
-                )
+                await record_sell(uid, mint, amount_tokens, amount_tokens / 1_000_000, 0)
+                await log_trade(user_id=uid, trade_id=res["signature"], side="sell", token_mint=mint, token_symbol=mint[:6], amount_raw=amount_tokens, amount_ui=amount_tokens / 1_000_000, price_usd=0, total_usdc=0, fee_usdc=0, slippage_bps=int(slip*100), tx_signature=res["signature"])
 
         if res.get("success"):
-            await query.edit_message_text(
-                f"✅ **{side.upper()} Successful!**\n\n"
-                f"Token: `{mint[:6]}...`\n"
-                f"Amount: `{amount_str}`\n"
-                f"Tx: [{res['signature'][:10]}...](https://solscan.io/tx/{res['signature']}?cluster=devnet)",
-                parse_mode=ParseMode.MARKDOWN,
-                disable_web_page_preview=True
-            )
+            await query.edit_message_text(f"✅ **{side.upper()} Successful!**\n\nToken: `{mint[:6]}...`\nAmount: `{amount_str}`\nTx: [{res['signature'][:10]}...](https://solscan.io/tx/{res['signature']}?cluster=devnet)", parse_mode=ParseMode.MARKDOWN, disable_web_page_preview=True)
         else:
-            await query.edit_message_text(
-                f"❌ **{side.upper()} Failed**\n\n"
-                f"Error: `{res.get('error')}`",
-                parse_mode=ParseMode.MARKDOWN
-            )
-
+            await query.edit_message_text(f"❌ **{side.upper()} Failed**\n\nError: `{res.get('error')}`", parse_mode=ParseMode.MARKDOWN)
     except Exception as e:
         await query.edit_message_text(f"❌ **Error:**\n`{str(e)}`", parse_mode=ParseMode.MARKDOWN)
         
     return ConversationHandler.END
-async def not_ready(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    query = update.callback_query
-    await query.answer("This feature is coming soon!", show_alert=True)
-    return await refresh_ui(update, context)
 
 # ================= HELPER FUNCTIONS =================
 async def send_ui(update, context, text, buttons, is_new_message):
@@ -295,16 +285,10 @@ async def toggle_mcap_price(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     context.user_data["toggle"] = "price" if context.user_data.get("toggle") == "mcap" else "mcap"
     return await refresh_ui(update, context)
 
-# ================= 5. CHART HANDLER =================
 async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     mint = context.user_data.get("mint")
-    if not mint:
-        return await query.message.reply_text("❌ No token selected.")
+    if not mint: return await query.message.reply_text("❌ No token selected.")
     url = f"https://dexscreener.com/solana/{mint}"
-    await query.message.reply_text(
-        f"📊 **Chart for {mint[:6]}...**\n\n[Click here to view the chart on DexScreener]({url})",
-        parse_mode=ParseMode.MARKDOWN,
-        disable_web_page_preview=False
-    )
+    await query.message.reply_text(f"📊 **Chart for {mint[:6]}...**\n\n[Click here to view the chart]({url})", parse_mode=ParseMode.MARKDOWN, disable_web_page_preview=False)
