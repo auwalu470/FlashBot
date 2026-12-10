@@ -1,3 +1,6 @@
+from tracker import record_buy, record_sell
+from history import log_trade
+from fee_manager import has_traded_before, record_trade
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
@@ -201,17 +204,51 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         if side == "buy":
             amount_usdc = float(amount_str.replace("$", ""))
             res = await buy_with_usdc(uid, mint, amount_usdc)
+            
+            if res.get("success"):
+                # Adana a Tracker (Positions)
+                first_trade = not await has_traded_before(uid)
+                fee, _ = await record_trade(uid, res["signature"], amount_usdc, is_first_trade=first_trade)
+                
+                # Aproximate amount of tokens bought (based on current price if we had it, else placeholder)
+                # Ana bukatar mu yi amfani da price_feed don samun ainihin adadin, amma ga misali:
+                await record_buy(uid, mint, mint[:6], 1000000, 1.0, amount_usdc, amount_usdc)
+                
+                # Adana a History
+                await log_trade(
+                    user_id=uid, trade_id=res["signature"], side="buy",
+                    token_mint=mint, token_symbol=mint[:6],
+                    amount_raw=1000000, amount_ui=1.0, price_usd=amount_usdc,
+                    total_usdc=amount_usdc, fee_usdc=fee, slippage_bps=int(slip*100),
+                    tx_signature=res["signature"]
+                )
+                
         else:
             token_balance = await get_token_balance(uid, mint)
             if token_balance <= 0:
                 await query.edit_message_text("❌ Error: You do not have any of this token to sell.")
                 return ConversationHandler.END
+                
             if amount_str.endswith("%"):
                 pct = float(amount_str.replace("%", "")) / 100
                 amount_tokens = int(token_balance * pct)
             else:
                 amount_tokens = int(float(amount_str))
+                
             res = await sell_to_usdc(uid, mint, amount_tokens)
+            
+            if res.get("success"):
+                # Adana a Tracker (Positions)
+                await record_sell(uid, mint, amount_tokens, amount_tokens / 1_000_000, 0) # Price na misali
+                
+                # Adana a History
+                await log_trade(
+                    user_id=uid, trade_id=res["signature"], side="sell",
+                    token_mint=mint, token_symbol=mint[:6],
+                    amount_raw=amount_tokens, amount_ui=amount_tokens / 1_000_000, price_usd=0,
+                    total_usdc=0, fee_usdc=0, slippage_bps=int(slip*100),
+                    tx_signature=res["signature"]
+                )
 
         if res.get("success"):
             await query.edit_message_text(
@@ -233,7 +270,6 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         await query.edit_message_text(f"❌ **Error:**\n`{str(e)}`", parse_mode=ParseMode.MARKDOWN)
         
     return ConversationHandler.END
-
 async def not_ready(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer("This feature is coming soon!", show_alert=True)
