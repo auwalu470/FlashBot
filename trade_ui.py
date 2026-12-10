@@ -1,3 +1,5 @@
+from trade_engine import buy_with_usdc, sell_to_usdc
+from fund_manager import get_token_balance
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 from telegram.constants import ParseMode
@@ -138,9 +140,65 @@ async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
 async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
+    
+    uid = query.from_user.id
     mint = context.user_data.get("mint")
     side = context.user_data.get("side")
-    amount = context.user_data.get("selected_amt")
+    amount_str = context.user_data.get("selected_amt", "$5")
+    
+    if not mint:
+        await query.edit_message_text("❌ Error: Missing token. Please start over.")
+        return ConversationHandler.END
+        
+    await query.edit_message_text(f"⏳ **Processing {side.upper()}...**\n\nPlease wait, this may take a few seconds.", parse_mode=ParseMode.MARKDOWN)
+
+    try:
+        if side == "buy":
+            # Cire alamar $ daga adadin
+            amount_usdc = float(amount_str.replace("$", ""))
+            
+            # Kira injin saye
+            res = await buy_with_usdc(uid, mint, amount_usdc)
+            
+        else:
+            # Idan ana sayarwa, muna buƙatar sanin nawa ne mutum yake da shi
+            token_balance = await get_token_balance(uid, mint)
+            
+            if token_balance <= 0:
+                await query.edit_message_text("❌ Error: You do not have any of this token to sell.")
+                return ConversationHandler.END
+                
+            # Lissafta kashi (Percentage)
+            if amount_str.endswith("%"):
+                pct = float(amount_str.replace("%", "")) / 100
+                amount_tokens = int(token_balance * pct)
+            else:
+                amount_tokens = int(float(amount_str)) # Idan an saka adadi kai tsaye
+                
+            # Kira injin sayarwa
+            res = await sell_to_usdc(uid, mint, amount_tokens)
+
+        # Nuna sakamakon
+        if res.get("success"):
+            await query.edit_message_text(
+                f"✅ **{side.upper()} Successful!**\n\n"
+                f"Token: `{mint[:6]}...`\n"
+                f"Amount: `{amount_str}`\n"
+                f"Tx: [{res['signature'][:10]}...](https://solscan.io/tx/{res['signature']}?cluster=devnet)",
+                parse_mode=ParseMode.MARKDOWN,
+                disable_web_page_preview=True
+            )
+        else:
+            await query.edit_message_text(
+                f"❌ **{side.upper()} Failed**\n\n"
+                f"Error: `{res.get('error')}`",
+                parse_mode=ParseMode.MARKDOWN
+            )
+
+    except Exception as e:
+        await query.edit_message_text(f"❌ **Error:**\n`{str(e)}`", parse_mode=ParseMode.MARKDOWN)
+        
+    return ConversationHandler.END
     
     if not mint or not amount:
         await query.edit_message_text("❌ Error: Missing token or amount. Please start over.")
