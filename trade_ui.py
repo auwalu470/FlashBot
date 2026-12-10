@@ -27,6 +27,13 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
     if len(mint) < 32:
         await update.message.reply_text("❌ Invalid Token Address. Try again:")
         return "AWAIT_TOKEN"
+    
+    # Goge tsohon sakon da aka tura address din domin ya duba tsafta
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
+
     context.user_data["mint"] = mint
     return await refresh_ui(update, context, is_new_message=True)
 
@@ -47,37 +54,37 @@ async def switch_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
 async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     query = update.callback_query
     if query and not is_new_message: await query.answer()
-    uid = query.from_user.id if query else update.effective_user.id
     mint, side, toggle = context.user_data.get("mint", "")[:4], context.user_data.get("side"), context.user_data.get("toggle")
-    s = await get_settings(uid)
 
     header = f"**{side.upper()} {mint}**\nCurrent {'Market Cap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\n"
     
     if side == "buy":
         header += "**Buy Amount**"
+        # Anan na saka $5 $10 $15 $20 kai tsaye ba tare da Settings ba
         amts = [
-            InlineKeyboardButton(f"✅ ${s.buy_amt_1:g}", callback_data=f"val_{s.buy_amt_1}"), 
-            InlineKeyboardButton(f"${s.buy_amt_2:g}", callback_data=f"val_{s.buy_amt_2}"), 
-            InlineKeyboardButton(f"${s.buy_amt_3:g}", callback_data=f"val_{s.buy_amt_3}"), 
-            InlineKeyboardButton(f"${s.buy_amt_4:g}", callback_data=f"val_{s.buy_amt_4}"), 
+            InlineKeyboardButton("✅ $5", callback_data="val_5"), 
+            InlineKeyboardButton("$10", callback_data="val_10"), 
+            InlineKeyboardButton("$15", callback_data="val_15"), 
+            InlineKeyboardButton("$20", callback_data="val_20"), 
             InlineKeyboardButton("✏️", callback_data="custom_input_amt")
         ]
         buttons = [
-            [InlineKeyboardButton("✳️ MARKET", callback_data="noop"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
+            [InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
             [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")], 
             amts
         ]
     else:
         header += "**Sell Amount**"
+        # Anan na saka 25%, 50%, 75%, 100% kai tsaye
         pcts = [
-            InlineKeyboardButton(f"✅ {s.sell_pct_1}%", callback_data=f"val_{s.sell_pct_1}"), 
-            InlineKeyboardButton(f"{s.sell_pct_2}%", callback_data=f"val_{s.sell_pct_2}"), 
-            InlineKeyboardButton(f"{s.sell_pct_3}%", callback_data=f"val_{s.sell_pct_3}"), 
-            InlineKeyboardButton(f"{s.sell_pct_4}%", callback_data=f"val_{s.sell_pct_4}"), 
+            InlineKeyboardButton("✅ 25%", callback_data="val_25"), 
+            InlineKeyboardButton("50%", callback_data="val_50"), 
+            InlineKeyboardButton("75%", callback_data="val_75"), 
+            InlineKeyboardButton("100%", callback_data="val_100"), 
             InlineKeyboardButton("✏️", callback_data="custom_input_amt")
         ]
         buttons = [
-            [InlineKeyboardButton("✳️ MARKET", callback_data="noop"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
+            [InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
             [InlineKeyboardButton("Buy", callback_data="side_buy"), InlineKeyboardButton("🔴 Sell", callback_data="side_sell")], 
             pcts
         ]
@@ -99,7 +106,7 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     header = f"**{side.upper()} LIMIT {mint}**\nCurrent {'Mcap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\nEntry: $100k\nTP1: $150k (+50%)\nSL: $75k (-25%)\nExpiry: 8h"
     
     buttons = [
-        [InlineKeyboardButton("MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("✳️ LIMIT", callback_data="noop")],
+        [InlineKeyboardButton("MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("✳️ LIMIT", callback_data="switch_mode_limit")],
         [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")],
         [InlineKeyboardButton("✅ $5", callback_data="val_5"), InlineKeyboardButton("$10", callback_data="val_10"), InlineKeyboardButton("$15", callback_data="val_15"), InlineKeyboardButton("✏️", callback_data="custom_input_amt")],
         [InlineKeyboardButton("Set Entry", callback_data="set_entry"), InlineKeyboardButton("Set TP", callback_data="set_tp"), InlineKeyboardButton("Set SL", callback_data="set_sl")],
@@ -142,4 +149,4 @@ async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"📊 **Chart for {mint[:6]}...**\n\n[Click here to view the chart on DexScreener]({url})",
         parse_mode=ParseMode.MARKDOWN,
         disable_web_page_preview=False
-        )
+    )
