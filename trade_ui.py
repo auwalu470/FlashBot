@@ -12,27 +12,12 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["side"] = "buy"
     context.user_data["toggle"] = "mcap"
 
-    text = "🟢 **Buy/🔴Sell**\n\nSelect a trading mode:"
-    keyboard = [
-        [InlineKeyboardButton("✳️ Market", callback_data="mode_market"), InlineKeyboardButton("Limit", callback_data="mode_limit")],
-        [InlineKeyboardButton("⬅️ Back", callback_data="back")]
-    ]
+    text = "Please Send the **Token Mint Address** you want to trade:"
+    keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
+    
     if query: await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     else: await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     return "AWAIT_TOKEN"
-
-async def select_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    query = update.callback_query
-    await query.answer()
-    context.user_data["trade_mode"] = query.data.replace("mode_", "")
-    
-    text = "Send the **Token Mint Address** you want to trade:"
-    keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade")]]
-    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
-    return "AWAIT_TOKEN"
-
-async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    return await trade_menu(update, context)
 
 async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     mint = update.message.text.strip()
@@ -43,12 +28,12 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
     return await refresh_ui(update, context, is_new_message=True)
 
 async def refresh_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
-    mode = context.user_data.get("trade_mode")
+    mode = context.user_data.get("trade_mode", "market")
     if mode == "market": return await show_market_ui(update, context, is_new_message)
     elif mode == "limit": return await show_limit_ui(update, context, is_new_message)
     return "AWAIT_TOKEN"
 
-# ================= 2. MARKET UI (Tare da ✅) =================
+# ================= 2. MARKET UI =================
 async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     query = update.callback_query
     if query and not is_new_message: await query.answer()
@@ -60,7 +45,6 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     
     if side == "buy":
         header += "**Buy Amount**"
-        # An saka ✅ a adadin na farko
         amts = [
             InlineKeyboardButton(f"✅ ${s.buy_amt_1:g}", callback_data=f"val_{s.buy_amt_1}"), 
             InlineKeyboardButton(f"${s.buy_amt_2:g}", callback_data=f"val_{s.buy_amt_2}"), 
@@ -74,7 +58,6 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         ]
     else:
         header += "**Sell Amount**"
-        # An saka ✅ a kashi na farko
         pcts = [
             InlineKeyboardButton(f"✅ {s.sell_pct_1}%", callback_data=f"val_{s.sell_pct_1}"), 
             InlineKeyboardButton(f"{s.sell_pct_2}%", callback_data=f"val_{s.sell_pct_2}"), 
@@ -90,12 +73,12 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     buttons += [
         [InlineKeyboardButton("Take Profit (TP1): 100%", callback_data="set_tp"), InlineKeyboardButton("＋ Add TP", callback_data="add_tp")],
         [InlineKeyboardButton("Stop Loss (SL): 100%", callback_data="set_sl"), InlineKeyboardButton("Slippage: 1%", callback_data="set_slip")],
-        [InlineKeyboardButton("📊 Chart", callback_data="chart")],
+        [InlineKeyboardButton("📊 Chart", callback_data="chart")], 
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("Confirm", callback_data="confirm_market")]
     ]
     await send_ui(update, context, header, buttons, is_new_message)
 
-# ================= 3. LIMIT UI (Tare da ✅) =================
+# ================= 3. LIMIT UI =================
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     query = update.callback_query
     if query and not is_new_message: await query.answer()
@@ -108,7 +91,7 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
         [InlineKeyboardButton("✅ $5", callback_data="val_5"), InlineKeyboardButton("$10", callback_data="val_10"), InlineKeyboardButton("$15", callback_data="val_15"), InlineKeyboardButton("✏️", callback_data="custom_input_amt")],
         [InlineKeyboardButton("Set Entry", callback_data="set_entry"), InlineKeyboardButton("Set TP", callback_data="set_tp"), InlineKeyboardButton("Set SL", callback_data="set_sl")],
         [InlineKeyboardButton("＋ Add TP", callback_data="add_tp"), InlineKeyboardButton("Expiry", callback_data="set_expiry")],
-        [InlineKeyboardButton("📊 Chart", callback_data="chart")],
+        [InlineKeyboardButton("📊 Chart", callback_data="chart")], 
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("Create Order", callback_data="confirm_limit"), InlineKeyboardButton("🔄", callback_data="refresh_ui")]
     ]
     await send_ui(update, context, header, buttons, is_new_message)
@@ -132,3 +115,18 @@ async def toggle_mcap_price(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await query.answer("Toggled!")
     context.user_data["toggle"] = "price" if context.user_data.get("toggle") == "mcap" else "mcap"
     return await refresh_ui(update, context)
+
+# ================= 4. CHART HANDLER =================
+async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    mint = context.user_data.get("mint")
+    if not mint:
+        return await query.message.reply_text("❌ No token selected.")
+    
+    url = f"https://dexscreener.com/solana/{mint}"
+    await query.message.reply_text(
+        f"📊 **Chart for {mint[:6]}...**\n\n[Click here to view the chart on DexScreener]({url})",
+        parse_mode=ParseMode.MARKDOWN,
+        disable_web_page_preview=False
+        )
