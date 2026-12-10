@@ -19,6 +19,9 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     else: await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     return "AWAIT_TOKEN"
 
+async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    return await trade_menu(update, context)
+
 async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     mint = update.message.text.strip()
     if len(mint) < 32:
@@ -129,4 +132,4 @@ async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"📊 **Chart for {mint[:6]}...**\n\n[Click here to view the chart on DexScreener]({url})",
         parse_mode=ParseMode.MARKDOWN,
         disable_web_page_preview=False
-        )
+    )
