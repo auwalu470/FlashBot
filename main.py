@@ -52,9 +52,9 @@ from settings_handlers import (
 
 from trade_ui import (
     trade_menu, back_to_trade, receive_token_address, refresh_ui, toggle_side, toggle_mcap_price,
-    show_market_ui, show_limit_ui, show_chart, switch_mode  # <--- Saka switch_mode a nan
+    show_market_ui, show_limit_ui, show_chart, switch_mode,
+    select_amount, custom_amount_start, custom_amount_save, confirm_trade, not_ready
 )
-
 from position_handlers import positions_command
 from limit_order_handlers import limits_command
 from history_handlers import history_command
@@ -160,6 +160,12 @@ def main():
         entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
         states={
             "AWAIT_TOKEN": [
+                CallbackQueryHandler(switch_mode, pattern="^switch_mode_"),
+CallbackQueryHandler(select_amount, pattern="^val_"), # Don Amounts
+CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"), # Don ✏️
+CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"), # Don Confirm
+CallbackQueryHandler(not_ready, pattern="^(set_slip|set_tp|add_tp|set_sl|set_entry|set_expiry)$"), # Don Slippage/TP/SL
+CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
                 CallbackQueryHandler(switch_mode, pattern="^switch_mode_"), # <--- Saka wannan
                 CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
                 CallbackQueryHandler(toggle_side, pattern="^side_"),
@@ -185,6 +191,7 @@ def main():
             AWAIT_CUSTOM_PRI: [MessageHandler(filters.TEXT & ~filters.COMMAND, pri_custom_save)],
             AWAIT_CUSTOM_BUY: [MessageHandler(filters.TEXT & ~filters.COMMAND, buy_custom_save)],
             AWAIT_CUSTOM_SELL: [MessageHandler(filters.TEXT & ~filters.COMMAND, sell_custom_save)],
+            "AWAIT_CUSTOM_AMT":[MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save),],
         },
         fallbacks=[CommandHandler("cancel", cancel_settings)],
         allow_reentry=True
