@@ -59,7 +59,7 @@ from trade_ui import (
     set_sl_pct_start, set_sl_pct_save, set_sl_token_pct_start, set_sl_token_pct_save,
     cancel_conv
 )
-
+)
 from position_handlers import positions_command
 from limit_order_handlers import limits_command
 from history_handlers import history_command
