@@ -11,7 +11,7 @@ from fee_manager import has_traded_before, record_trade
 # ================= 1. MAIN TRADE MENU =================
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
-    if query: await query.answer()
+    if query: await query.answer() 
     context.user_data.clear()
     context.user_data["trade_mode"] = "market"
     context.user_data["side"] = "buy"
@@ -19,8 +19,7 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["selected_amt"] = "$5"
     context.user_data["slip"] = 1.0
     context.user_data["tp"] = "Not Set"
-    context.user_data["sl"] = "Not Set"
-    return "AWAIT_TOKEN"
+    context.user_data["sl"] = "Not Set" return "AWAIT_TOKEN"
 
     text = "Please Send the **Token Mint Address** you want to trade:"
     keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
