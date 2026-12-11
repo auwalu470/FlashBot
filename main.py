@@ -218,14 +218,14 @@ def main():
             CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
             CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
             CallbackQueryHandler(noop_handler, pattern="^noop$"),
-            CallbackQueryHandler(tp_input_start, pattern="^set_tp$"), # <--- TP
-            CallbackQueryHandler(sl_input_start, pattern="^set_sl$"), # <--- SL
+            CallbackQueryHandler(tp_input_start, pattern="^set_tp$"),
+            CallbackQueryHandler(sl_input_start, pattern="^set_sl$"),
             CallbackQueryHandler(not_ready, pattern="^(set_slip|set_entry|set_expiry)$"),
             MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
         ],
         "AWAIT_CUSTOM_AMT": [MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save)],
-        "AWAIT_TP_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, tp_input_save)], # <--- Saka wannan
-        "AWAIT_SL_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, sl_input_save)], # <--- Saka wannan
+        "AWAIT_TP_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, tp_input_save)],
+        "AWAIT_SL_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, sl_input_save)],
     },
     fallbacks=[CommandHandler("cancel", cancel_conv)],
     allow_reentry=True
