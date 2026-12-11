@@ -13,7 +13,8 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     if query: await query.answer()
     
-    context.user_data.clear()
+    # An cire context.user_data.clear() domin kada ya share abin da aka sa a baya
+
     context.user_data["trade_mode"] = "market"
     context.user_data["side"] = "buy"
     context.user_data["toggle"] = "mcap"
