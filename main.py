@@ -8,8 +8,6 @@ from telegram.ext import Application, CommandHandler, CallbackQueryHandler, Conv
 from config import DB_PATH
 from keyboards import get_main_menu_keyboard
 
-
-
 # DB Inits
 from fee_manager import init_fee_db
 from database_extensions import init_extended_db
@@ -58,8 +56,6 @@ from trade_ui import (
     adjust_slippage, noop_handler, 
     tp_input_start, tp_input_save, sl_input_start, sl_input_save, cancel_conv
 )
-
-
 from position_handlers import positions_command
 from limit_order_handlers import limits_command
 from history_handlers import history_command
@@ -203,7 +199,7 @@ def main():
     fallbacks=[CommandHandler("cancel", cancel_settings)],
     allow_reentry=True
     )
-    app.add_handler(settings_conv)
+    app.add_handler(trade_conv)
 
     # 2. Commands & Menus
     app.add_handler(CommandHandler("start", start_cmd))
