@@ -11,7 +11,8 @@ from fee_manager import has_traded_before, record_trade
 # ================= 1. MAIN TRADE MENU =================
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
-    if query: await query.answer() 
+    if query: await query.answer()
+    
     context.user_data.clear()
     context.user_data["trade_mode"] = "market"
     context.user_data["side"] = "buy"
@@ -19,13 +20,16 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["selected_amt"] = "$5"
     context.user_data["slip"] = 1.0
     context.user_data["tp"] = "Not Set"
-    context.user_data["sl"] = "Not Set" return "AWAIT_TOKEN"
+    context.user_data["sl"] = "Not Set"
 
     text = "Please Send the **Token Mint Address** you want to trade:"
     keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
     
-    if query: await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
-    else: await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    if query: 
+        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    else: 
+        await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    
     return "AWAIT_TOKEN"
 
 async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -38,6 +42,7 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
         return "AWAIT_TOKEN"
     try: await update.message.delete()
     except Exception: pass
+    
     context.user_data["mint"] = mint
     return await refresh_ui(update, context, is_new_message=True)
 
@@ -57,13 +62,16 @@ async def switch_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
 async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     query = update.callback_query
     if query and not is_new_message: await query.answer()
-    mint, side, toggle = context.user_data.get("mint", "")[:4], context.user_data.get("side"), context.user_data.get("toggle")
+    
+    mint = context.user_data.get("mint", "")
+    side = context.user_data.get("side", "buy")
+    toggle = context.user_data.get("toggle", "mcap")
     selected = context.user_data.get("selected_amt", "$5")
     slip = context.user_data.get("slip", 1.0)
     tp = context.user_data.get("tp", "Not Set")
     sl = context.user_data.get("sl", "Not Set")
 
-    header = f"**{side.upper()} {mint}**\nCurrent {'Market Cap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\n"
+    header = f"**{side.upper()} {mint[:4]}**\nCurrent {'Market Cap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\n"
     
     if side == "buy":
         header += f"**Buy Amount** (Selected: {selected})"
@@ -96,7 +104,6 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
 
     slip_row = [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")]
 
-    # Anan an tsara TP da SL yadda ka so
     buttons += [
         [InlineKeyboardButton("Take Profit", callback_data="noop")],
         [InlineKeyboardButton(f"🎯 TP: {tp}", callback_data="set_tp")],
@@ -111,12 +118,15 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     query = update.callback_query
     if query and not is_new_message: await query.answer()
-    mint, side, toggle = context.user_data.get("mint", "")[:4], context.user_data.get("side"), context.user_data.get("toggle")
+    
+    mint = context.user_data.get("mint", "")
+    side = context.user_data.get("side", "buy")
+    toggle = context.user_data.get("toggle", "mcap")
     slip = context.user_data.get("slip", 1.0)
     tp = context.user_data.get("tp", "Not Set")
     sl = context.user_data.get("sl", "Not Set")
     
-    header = f"**{side.upper()} LIMIT {mint}**\nCurrent {'Mcap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\nEntry: $100k\nExpiry: 8h"
+    header = f"**{side.upper()} LIMIT {mint[:4]}**\nCurrent {'Mcap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\nEntry: $100k\nExpiry: 8h"
     
     slip_row = [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")]
 
