@@ -49,7 +49,6 @@ from settings_handlers import (
     buy_reset, sell_reset, toggle_setting, cancel_settings,
     AWAIT_CUSTOM_SLIP, AWAIT_CUSTOM_PRI, AWAIT_CUSTOM_BUY, AWAIT_CUSTOM_SELL
 )
-
 from trade_ui import (
     trade_menu, back_to_trade, receive_token_address, refresh_ui, toggle_side, toggle_mcap_price,
     show_market_ui, show_limit_ui, show_chart, switch_mode,
@@ -58,7 +57,6 @@ from trade_ui import (
     set_tp_pct_start, set_tp_pct_save, set_tp_token_pct_start, set_tp_token_pct_save,
     set_sl_pct_start, set_sl_pct_save, set_sl_token_pct_start, set_sl_token_pct_save,
     cancel_conv
-)
 )
 from position_handlers import positions_command
 from limit_order_handlers import limits_command
