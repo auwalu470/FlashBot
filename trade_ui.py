@@ -20,6 +20,7 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["slip"] = 1.0
     context.user_data["tp"] = "Not Set"
     context.user_data["sl"] = "Not Set"
+    return "AWAIT_TOKEN"
 
     text = "Please Send the **Token Mint Address** you want to trade:"
     keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
