@@ -54,7 +54,8 @@ from trade_ui import (
     trade_menu, back_to_trade, receive_token_address, refresh_ui, toggle_side, toggle_mcap_price,
     show_market_ui, show_limit_ui, show_chart, switch_mode,
     select_amount, custom_amount_start, custom_amount_save, confirm_trade, not_ready,
-    adjust_slippage, noop_handler  # <--- Sabbin imports
+    adjust_slippage, noop_handler, 
+    tp_input_start, tp_input_save, sl_input_start, sl_input_save, add_tp_start, add_tp_save, cancel_conv
 )
 
 from position_handlers import positions_command
@@ -172,14 +173,18 @@ def main():
                 CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
                 CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
                 CallbackQueryHandler(noop_handler, pattern="^noop$"),
-                CallbackQueryHandler(not_ready, pattern="^(set_slip|set_tp|add_tp|set_sl|set_entry|set_expiry)$"),
+                CallbackQueryHandler(tp_input_start, pattern="^set_tp$"),
+                CallbackQueryHandler(sl_input_start, pattern="^set_sl$"),
+                CallbackQueryHandler(add_tp_start, pattern="^add_tp$"),
+                CallbackQueryHandler(not_ready, pattern="^(set_slip|set_entry|set_expiry)$"),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
             ],
-            "AWAIT_CUSTOM_AMT": [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save),
-            ],
+            "AWAIT_CUSTOM_AMT": [MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save)],
+            "AWAIT_TP_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, tp_input_save)],
+            "AWAIT_SL_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, sl_input_save)],
+            "AWAIT_ADD_TP_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, add_tp_save)],
         },
-        fallbacks=[CommandHandler("cancel", lambda u, c: ConversationHandler.END)],
+        fallbacks=[CommandHandler("cancel", cancel_conv)],
         allow_reentry=True
     )
     app.add_handler(trade_conv)
