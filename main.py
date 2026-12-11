@@ -87,11 +87,6 @@ async def back_to_menu(update, context):
     await query.answer()
     await query.message.reply_text("Menu:", reply_markup=get_main_menu_keyboard())
 
-async def catch_pasted_address(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    text = update.message.text.strip()
-    if 32 <= len(text) <= 44:
-        await update.message.reply_text("Please Click 🟢 Buy/🔴Sell and paste your contract address.")
-
 async def post_init(app):
     await init_fee_db()
     await init_extended_db()
@@ -246,9 +241,6 @@ def main():
     
     # Chart Handler
     app.add_handler(CallbackQueryHandler(show_chart, pattern="^chart$"))
-
-    # Catch Pasted Address
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, catch_pasted_address))
     
     # 4. Jobs & Polling
     if app.job_queue:
