@@ -96,9 +96,11 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
 
     slip_row = [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")]
 
+    # Anan an tsara TP da SL yadda ka so
     buttons += [
-        [InlineKeyboardButton(f"Take Profit (TP1): {tp}", callback_data="set_tp"), InlineKeyboardButton("＋ Add TP", callback_data="add_tp")],
-        [InlineKeyboardButton(f"Stop Loss (SL): {sl}", callback_data="set_sl")],
+        [InlineKeyboardButton("Take Profit", callback_data="noop")],
+        [InlineKeyboardButton(f"🎯 TP: {tp}", callback_data="set_tp")],
+        [InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="set_sl")],
         slip_row, 
         [InlineKeyboardButton("📊 Chart", callback_data="chart")], 
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("Confirm", callback_data="confirm_market")]
@@ -114,7 +116,7 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     tp = context.user_data.get("tp", "Not Set")
     sl = context.user_data.get("sl", "Not Set")
     
-    header = f"**{side.upper()} LIMIT {mint}**\nCurrent {'Mcap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\nEntry: $100k\nTP1: {tp}\nSL: {sl}\nExpiry: 8h"
+    header = f"**{side.upper()} LIMIT {mint}**\nCurrent {'Mcap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\nEntry: $100k\nExpiry: 8h"
     
     slip_row = [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")]
 
@@ -122,8 +124,10 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
         [InlineKeyboardButton("MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("✳️ LIMIT", callback_data="switch_mode_limit")],
         [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")],
         [InlineKeyboardButton("✅ $5", callback_data="val_$5"), InlineKeyboardButton("$10", callback_data="val_$10"), InlineKeyboardButton("$15", callback_data="val_$15"), InlineKeyboardButton("✏️", callback_data="custom_input_amt")],
-        [InlineKeyboardButton("Set Entry", callback_data="set_entry"), InlineKeyboardButton(f"Set TP: {tp}", callback_data="set_tp"), InlineKeyboardButton(f"Set SL: {sl}", callback_data="set_sl")],
-        [InlineKeyboardButton("＋ Add TP", callback_data="add_tp"), InlineKeyboardButton("Expiry", callback_data="set_expiry")],
+        [InlineKeyboardButton("Set Entry", callback_data="set_entry"), InlineKeyboardButton("Expiry", callback_data="set_expiry")],
+        [InlineKeyboardButton("Take Profit", callback_data="noop")],
+        [InlineKeyboardButton(f"🎯 TP: {tp}", callback_data="set_tp")],
+        [InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="set_sl")],
         slip_row,
         [InlineKeyboardButton("📊 Chart", callback_data="chart")], 
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("Create Order", callback_data="confirm_limit"), InlineKeyboardButton("🔄", callback_data="refresh_ui")]
@@ -169,11 +173,11 @@ async def noop_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> st
     await query.answer()
     return await refresh_ui(update, context)
 
-# --- Sabbin Handlers na TP/SL ---
+# --- TP/SL HANDLERS ---
 async def tp_input_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
-    await query.edit_message_text("🎯 **Set Take Profit (TP)**\n\nSend the price (e.g., `0.005`) or percentage (e.g., `+50%`):\n\n/cancel to abort.")
+    await query.edit_message_text("🎯 **Set Take Profit (TP)**\n\nSend the value (e.g., `15k` or `+50%`):\n\n/cancel to abort.")
     return "AWAIT_TP_VALUE"
 
 async def tp_input_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -185,25 +189,13 @@ async def tp_input_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
 async def sl_input_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
-    await query.edit_message_text("🛑 **Set Stop Loss (SL)**\n\nSend the price (e.g., `0.001`) or percentage (e.g., `-20%`):\n\n/cancel to abort.")
+    await query.edit_message_text("🛑 **Set Stop Loss (SL)**\n\nSend the value (e.g., `7k` or `-30%`):\n\n/cancel to abort.")
     return "AWAIT_SL_VALUE"
 
 async def sl_input_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = update.message.text.strip()
     context.user_data["sl"] = val
     await update.message.reply_text(f"✅ SL set to {val}")
-    return await refresh_ui(update, context, is_new_message=True)
-
-async def add_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    query = update.callback_query
-    await query.answer()
-    await query.edit_message_text("➕ **Add TP (TP2)**\n\nSend the price or percentage for TP2:\n\n/cancel to abort.")
-    return "AWAIT_ADD_TP_VALUE"
-
-async def add_tp_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    val = update.message.text.strip()
-    context.user_data["tp2"] = val
-    await update.message.reply_text(f"✅ TP2 set to {val}")
     return await refresh_ui(update, context, is_new_message=True)
 
 async def cancel_conv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
