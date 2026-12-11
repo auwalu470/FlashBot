@@ -187,6 +187,22 @@ def main():
     fallbacks=[CommandHandler("cancel", cancel_conv)],
     allow_reentry=True
     )
+    settings_conv = ConversationHandler(
+    entry_points=[
+        CallbackQueryHandler(slip_custom_start, pattern="^slip_custom$"),
+        CallbackQueryHandler(pri_custom_start, pattern="^pri_custom$"),
+        CallbackQueryHandler(buy_custom_start, pattern="^buy_custom$"),
+        CallbackQueryHandler(sell_custom_start, pattern="^sell_custom$"),
+    ],
+    states={
+        AWAIT_CUSTOM_SLIP: [MessageHandler(filters.TEXT & ~filters.COMMAND, slip_custom_save)],
+        AWAIT_CUSTOM_PRI: [MessageHandler(filters.TEXT & ~filters.COMMAND, pri_custom_save)],
+        AWAIT_CUSTOM_BUY: [MessageHandler(filters.TEXT & ~filters.COMMAND, buy_custom_save)],
+        AWAIT_CUSTOM_SELL: [MessageHandler(filters.TEXT & ~filters.COMMAND, sell_custom_save)],
+    },
+    fallbacks=[CommandHandler("cancel", cancel_settings)],
+    allow_reentry=True
+    )
     app.add_handler(settings_conv)
 
     # 2. Commands & Menus
