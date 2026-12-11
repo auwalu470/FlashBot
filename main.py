@@ -50,13 +50,6 @@ from settings_handlers import (
     AWAIT_CUSTOM_SLIP, AWAIT_CUSTOM_PRI, AWAIT_CUSTOM_BUY, AWAIT_CUSTOM_SELL
 )
 
-from trade_ui import (
-    trade_menu, back_to_trade, receive_token_address, refresh_ui, toggle_side, toggle_mcap_price,
-    show_market_ui, show_limit_ui, show_chart, switch_mode,
-    select_amount, custom_amount_start, custom_amount_save, confirm_trade, not_ready,
-    adjust_slippage, noop_handler, 
-    tp_input_start, tp_input_save, sl_input_start, sl_input_save, cancel_conv
-)
 
 from position_handlers import positions_command
 from limit_order_handlers import limits_command
@@ -105,7 +98,14 @@ async def post_init(app):
     logger.info("All engines started and DBs initialized.")
 
 def main():
-    TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+    TOfrom trade_ui import (
+    trade_menu, back_to_trade, receive_token_address, refresh_ui, toggle_side, toggle_mcap_price,
+    show_market_ui, show_limit_ui, show_chart, switch_mode,
+    select_amount, custom_amount_start, custom_amount_save, confirm_trade, not_ready,
+    adjust_slippage, noop_handler, 
+    tp_input_start, tp_input_save, sl_input_start, sl_input_save, 
+    add_tp_start, add_tp_save, cancel_conv
+)KEN = os.getenv("TELEGRAM_BOT_TOKEN")
     if not TOKEN: 
         raise ValueError("TELEGRAM_BOT_TOKEN not set in Environment Variables.")
 
@@ -154,31 +154,35 @@ def main():
     )
     app.add_handler(fund_conv)
 
-    trade_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
-        states={
-            "AWAIT_TOKEN": [
-                CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
-                CallbackQueryHandler(toggle_side, pattern="^side_"),
-                CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
-                CallbackQueryHandler(refresh_ui, pattern="^refresh_ui$"),
-                CallbackQueryHandler(switch_mode, pattern="^switch_mode_"),
-                CallbackQueryHandler(select_amount, pattern="^val_"),
-                CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"),
-                CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
-                CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
-                CallbackQueryHandler(noop_handler, pattern="^noop$"),
-                CallbackQueryHandler(tp_input_start, pattern="^set_tp$"),
-                CallbackQueryHandler(sl_input_start, pattern="^set_sl$"),
-                CallbackQueryHandler(not_ready, pattern="^(set_slip|set_entry|set_expiry)$"),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
-            ],
-            "AWAIT_CUSTOM_AMT": [MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save)],
-            "AWAIT_TP_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, tp_input_save)],
-            "AWAIT_SL_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, sl_input_save)],
-        },
-        fallbacks=[CommandHandler("cancel", cancel_conv)],
-        allow_reentry=True
+    (filters.TEXT & ~filters.COMMAND, sell_custom_save)],
+        },trade_conv = ConversationHandler(
+    entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
+    states={
+        "AWAIT_TOKEN": [
+            CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
+            CallbackQueryHandler(toggle_side, pattern="^side_"),
+            CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
+            CallbackQueryHandler(refresh_ui, pattern="^refresh_ui$"),
+            CallbackQueryHandler(switch_mode, pattern="^switch_mode_"),
+            CallbackQueryHandler(select_amount, pattern="^val_"),
+            CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"),
+            CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
+            CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
+            CallbackQueryHandler(noop_handler, pattern="^noop$"),
+            CallbackQueryHandler(tp_input_start, pattern="^set_tp$"),
+            CallbackQueryHandler(sl_input_start, pattern="^set_sl$"),
+            CallbackQueryHandler(add_tp_start, pattern="^add_tp$"), # <--- Saka wannan
+            CallbackQueryHandler(not_ready, pattern="^(set_slip|set_entry|set_expiry)$"),
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
+        ],
+        "AWAIT_CUSTOM_AMT": [MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save)],
+        "AWAIT_TP_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, tp_input_save)],
+        "AWAIT_SL_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, sl_input_save)],
+        "AWAIT_ADD_TP_VALUE": [MessageHandler(filters.TEXT & ~filters.COMMAND, add_tp_save)], # <--- Saka wannan
+    },
+    fallbacks=[CommandHandler("cancel", cancel_conv)],
+    allow_reentry=True
+    )
     )
     app.add_handler(trade_conv)
 
@@ -193,8 +197,7 @@ def main():
             AWAIT_CUSTOM_SLIP: [MessageHandler(filters.TEXT & ~filters.COMMAND, slip_custom_save)],
             AWAIT_CUSTOM_PRI: [MessageHandler(filters.TEXT & ~filters.COMMAND, pri_custom_save)],
             AWAIT_CUSTOM_BUY: [MessageHandler(filters.TEXT & ~filters.COMMAND, buy_custom_save)],
-            AWAIT_CUSTOM_SELL: [MessageHandler(filters.TEXT & ~filters.COMMAND, sell_custom_save)],
-        },
+            AWAIT_CUSTOM_SELL: [MessageHandler
         fallbacks=[CommandHandler("cancel", cancel_settings)],
         allow_reentry=True
     )
