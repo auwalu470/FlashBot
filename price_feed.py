@@ -13,10 +13,9 @@ def get_token_data(mint: str) -> dict:
         data = response.json()
         
         if data.get("pairs"):
-            # Get the most liquid pair
             pair = data["pairs"][0]
             price = float(pair.get("priceUsd", 0))
-            mcap = float(pair.get("fdv", 0)) # FDV is often used as Market Cap for new tokens
+            mcap = float(pair.get("fdv", 0))
             symbol = pair.get("baseToken", {}).get("symbol", mint[:4].upper())
             
             return {"price": price, "mcap": mcap, "symbol": symbol}
@@ -25,3 +24,13 @@ def get_token_data(mint: str) -> dict:
         print(f"Error fetching price: {e}")
         
     return default_data
+
+def get_token_price(mint: str) -> float | None:
+    """
+    Legacy function to get just the price.
+    Used by limit_order.py, alert_service.py, etc.
+    """
+    data = get_token_data(mint)
+    if data["price"] > 0:
+        return data["price"]
+    return None
