@@ -375,7 +375,7 @@ def main():
     # Chart Handler
     app.add_handler(CallbackQueryHandler(show_chart, pattern="^chart$"))
 
-        # 4. Jobs & Polling
+    # 4. Jobs & Polling
     if app.job_queue:
         import datetime
         try:
@@ -393,10 +393,17 @@ def main():
 
     logger.info("FlashBot is starting polling...")
 
-    app.run_polling()
-
-    # Gyaran da aka yi don Python 3.14 da PTB v21
+    # Kira guda daya ne kawai a nan
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
+
 if __name__ == "__main__":
-    main()
+    import asyncio
+    # Gyaran don Python 3.14: Ƙirƙirar event loop kafin main() ta gudana
+    try:
+        asyncio.get_event_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    
+    main()        
