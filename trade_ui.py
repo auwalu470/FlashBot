@@ -120,10 +120,12 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     sl_row = [InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="set_sl"), InlineKeyboardButton(f"{sl_token_pct}", callback_data="set_sl_token_pct")]
     buttons.append(sl_row)
 
-    # Add TP / Chart Row
+    # Add TP / Remove TP / Chart Row (A LAYI DAYA)
     row_add = []
     if len(tps) < 3:
         row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
+    if len(tps) > 0:
+        row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
     row_add.append(InlineKeyboardButton("📊 Chart", callback_data="chart"))
     buttons.append(row_add)
 
@@ -157,9 +159,12 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     buttons.extend(tp_buttons)
     buttons.append([InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="set_sl"), InlineKeyboardButton(f"{sl_token_pct}", callback_data="set_sl_token_pct")])
     
+    # Add TP / Remove TP / Chart Row (A LAYI DAYA)
     row_add = []
     if len(tps) < 3:
         row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
+    if len(tps) > 0:
+        row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
     row_add.append(InlineKeyboardButton("📊 Chart", callback_data="chart"))
     buttons.append(row_add)
 
@@ -270,10 +275,19 @@ async def add_tp_token_pct_save(update: Update, context: ContextTypes.DEFAULT_TY
     await update.message.reply_text(f"✅ TP{tps.__len__()} added: Price {context.user_data['temp_tp_pct']}, Token {val}")
     return await refresh_ui(update, context, is_new_message=True)
 
+# Wannan shine function din da zai goge TP
+async def remove_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+    tps = context.user_data.get("tps", [])
+    if tps:
+        tps.pop() # Yana goge na karshe
+        context.user_data["tps"] = tps
+    return await refresh_ui(update, context)
+
 async def edit_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
-    # A nan za a iya saka logic na goge TP ko gyara shi idan an so
     return await refresh_ui(update, context)
 
 async def cancel_conv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
