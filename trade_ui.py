@@ -1,3 +1,4 @@
+import logging
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
@@ -7,6 +8,8 @@ from fund_manager import get_token_balance
 from tracker import record_buy, record_sell
 from history import log_trade
 from fee_manager import has_traded_before, record_trade
+
+logger = logging.getLogger(__name__)
 
 # ================= 1. MAIN TRADE MENU =================
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -120,7 +123,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")],
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Confirm", callback_data="confirm_market")]
     ]
-    await send_ui(update, context, header, buttons, is_new_message)
+    return await send_ui(update, context, header, buttons, is_new_message) # <--- An saka return a nan
 
 # ================= 3. LIMIT UI =================
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
@@ -152,7 +155,7 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
         [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")],
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"), InlineKeyboardButton("🔄", callback_data="refresh_ui")]
     ]
-    await send_ui(update, context, header, buttons, is_new_message)
+    return await send_ui(update, context, header, buttons, is_new_message) # <--- An saka return a nan
 
 # ================= 4. HANDLERS =================
 async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -256,22 +259,6 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     query = update.callback_query
     await query.answer()
     
-    try:
-        await query.message.reply_text("⏳ Processing your trade, please wait...")
-        
-        # ==========================================
-        # KEEP YOUR ORIGINAL TRADE LOGIC HERE
-        # (e.g., calls to sol_trade_sdk or execute_trade)
-        # ==========================================
-        
-        # Example:
-        # await execute_trade(context, ...) 
-        # await query.message.reply_text("✅ Trade successful!")
-
-    except Exception as e:
-        logger.error(f"Trade Error: {e}")
-        await query.message.reply_text(f"❌ Trade Failed: {str(e)}")
-    
     uid = query.from_user.id
     mint = context.user_data.get("mint")
     side = context.user_data.get("side")
@@ -328,6 +315,7 @@ async def send_ui(update, context, text, buttons, is_new_message):
 
 async def toggle_side(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
+    await query.answer() # <--- An saka wannan a nan
     context.user_data["side"] = query.data.replace("side_", "")
     return await refresh_ui(update, context)
 
@@ -341,6 +329,9 @@ async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     mint = context.user_data.get("mint")
-    if not mint: return await query.message.reply_text("❌ No token selected.")
+    if not mint: 
+        await query.message.reply_text("❌ No token selected.")
+        return "AWAIT_TOKEN"
     url = f"https://dexscreener.com/solana/{mint}"
     await query.message.reply_text(f"📊 **Chart for {mint[:6]}...**\n\n[Click here to view the chart]({url})", parse_mode=ParseMode.MARKDOWN, disable_web_page_preview=False)
+    return "AWAIT_TOKEN" # <--- An saka wannan domin tattaunawar ta ci gaba
