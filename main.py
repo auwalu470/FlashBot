@@ -101,7 +101,11 @@ from settings_handlers import (
     AWAIT_CUSTOM_SELL,
 )
 
-from trade_ui import (
+from trade_ui import (from trade_ui import (
+    add_tp_start, add_tp_pct_save, add_tp_token_pct_save, edit_tp_callback,
+    remove_tp_callback,
+    cancel_conv
+)
     trade_menu, back_to_trade, receive_token_address, refresh_ui, toggle_side, toggle_mcap_price,
     show_market_ui, show_limit_ui, show_chart, switch_mode,
     select_amount, custom_amount_start, custom_amount_save, confirm_trade, not_ready,
@@ -241,6 +245,7 @@ def main():
     entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
     states={
         "AWAIT_TOKEN": [
+            CallbackQueryHandler(remove_tp_callback, pattern="^remove_tp$"),
             CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
             CallbackQueryHandler(toggle_side, pattern="^side_"),
             CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
