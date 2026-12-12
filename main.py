@@ -375,14 +375,18 @@ def main():
     app.add_handler(CallbackQueryHandler(show_chart, pattern="^chart$"))
 
     # 4. Jobs & Polling
-    if app.job_queue:
-        import datetime
-
+if app.job_queue:
+    import datetime
+    try:
         app.job_queue.run_daily(
             send_daily_summaries,
             time=datetime.time(hour=8, minute=0, tzinfo=datetime.timezone.utc),
         )
-
+        logger.info("Daily summary job scheduled.")
+    except Exception as e:
+        logger.error(f"Failed to schedule daily summary: {e}")
+else:
+    logger.warning("JobQueue is not available. Daily summaries will not run.")
     threading.Thread(target=run_health_server, daemon=True).start()
 
     logger.info("FlashBot is starting polling...")
