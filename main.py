@@ -101,7 +101,7 @@ from settings_handlers import (
     AWAIT_CUSTOM_SELL,
 )
 
-from trade_ui import (from trade_ui import (
+from trade_ui import (
     add_tp_start, add_tp_pct_save, add_tp_token_pct_save, edit_tp_callback,
     remove_tp_callback,
     cancel_conv
