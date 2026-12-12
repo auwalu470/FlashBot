@@ -256,6 +256,22 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     query = update.callback_query
     await query.answer()
     
+    try:
+        await query.message.reply_text("⏳ Processing your trade, please wait...")
+        
+        # ==========================================
+        # KEEP YOUR ORIGINAL TRADE LOGIC HERE
+        # (e.g., calls to sol_trade_sdk or execute_trade)
+        # ==========================================
+        
+        # Example:
+        # await execute_trade(context, ...) 
+        # await query.message.reply_text("✅ Trade successful!")
+
+    except Exception as e:
+        logger.error(f"Trade Error: {e}")
+        await query.message.reply_text(f"❌ Trade Failed: {str(e)}")
+    
     uid = query.from_user.id
     mint = context.user_data.get("mint")
     side = context.user_data.get("side")
