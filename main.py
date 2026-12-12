@@ -2,6 +2,7 @@ import os
 import logging
 import threading
 import asyncio
+from telegram import Update
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram.ext import (
     Application,
@@ -394,6 +395,8 @@ def main():
 
     app.run_polling()
 
+    # Gyaran da aka yi don Python 3.14 da PTB v21
+    app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 if __name__ == "__main__":
     main()
