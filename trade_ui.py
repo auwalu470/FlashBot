@@ -1,4 +1,4 @@
-import logging
+import re
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
@@ -9,7 +9,9 @@ from tracker import record_buy, record_sell
 from history import log_trade
 from fee_manager import has_traded_before, record_trade
 
-logger = logging.getLogger(__name__)
+# Helper to validate percentage input (e.g., +50%, -30%, 100)
+def is_valid_pct(text):
+    return bool(re.match(r'^[+-]?\d+(\.\d+)?%?$', text.strip()))
 
 # ================= 1. MAIN TRADE MENU =================
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -22,21 +24,15 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["toggle"] = "mcap"
     context.user_data["selected_amt"] = "$5"
     context.user_data["slip"] = 1.0
-    
-    # Sabbin defaults don TP/SL
-    context.user_data["tp_pct"] = "+00%"
-    context.user_data["tp_token_pct"] = "00%"
-    context.user_data["sl_pct"] = "-00%"
+    context.user_data["tps"] = [] # List for TPs
+    context.user_data["sl"] = "Not Set"
     context.user_data["sl_token_pct"] = "00%"
 
     text = "Please Send the **Token Mint Address** you want to trade:"
     keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
     
-    if query: 
-        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
-    else: 
-        await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
-    
+    if query: await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    else: await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     return "AWAIT_TOKEN"
 
 async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -49,7 +45,6 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
         return "AWAIT_TOKEN"
     try: await update.message.delete()
     except Exception: pass
-    
     context.user_data["mint"] = mint
     return await refresh_ui(update, context, is_new_message=True)
 
@@ -65,23 +60,28 @@ async def switch_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
     context.user_data["trade_mode"] = query.data.replace("switch_mode_", "")
     return await refresh_ui(update, context)
 
-# ================= 2. MARKET UI =================
+# ================= 2. UI GENERATOR =================
+async def generate_tp_buttons(context):
+    tps = context.user_data.get("tps", [])
+    buttons = []
+    for i, tp in enumerate(tps):
+        buttons.append([InlineKeyboardButton(f"🎯 TP{i+1}: {tp['pct']}", callback_data=f"edit_tp_{i}"), InlineKeyboardButton(f"{tp['token']}", callback_data=f"edit_tp_token_{i}")])
+    return buttons
+
 async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     query = update.callback_query
     if query and not is_new_message: await query.answer()
     
-    mint = context.user_data.get("mint", "")
+    mint = context.user_data.get("mint", "")[:4]
     side = context.user_data.get("side", "buy")
     toggle = context.user_data.get("toggle", "mcap")
     selected = context.user_data.get("selected_amt", "$5")
     slip = context.user_data.get("slip", 1.0)
-    
-    tp_pct = context.user_data.get("tp_pct", "+00%")
-    tp_token_pct = context.user_data.get("tp_token_pct", "00%")
-    sl_pct = context.user_data.get("sl_pct", "-00%")
+    sl = context.user_data.get("sl", "Not Set")
     sl_token_pct = context.user_data.get("sl_token_pct", "00%")
+    tps = context.user_data.get("tps", [])
 
-    header = f"**{side.upper()} {mint[:4]}**\nCurrent {'Market Cap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\n"
+    header = f"**{side.upper()} {mint}**\nCurrent {'Market Cap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\n"
     
     if side == "buy":
         header += f"**Buy Amount** (Selected: {selected})"
@@ -112,52 +112,64 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
             pcts
         ]
 
-    # Sabbin layukan TP da SL
-    tp_row = [InlineKeyboardButton(f"🎯 TP: {tp_pct}", callback_data="set_tp_pct"), InlineKeyboardButton(f"{tp_token_pct}", callback_data="set_tp_token_pct")]
-    sl_row = [InlineKeyboardButton(f"🛑 SL: {sl_pct}", callback_data="set_sl_pct"), InlineKeyboardButton(f"{sl_token_pct}", callback_data="set_sl_token_pct")]
+    # Saka TP Buttons
+    tp_buttons = await generate_tp_buttons(context)
+    buttons.extend(tp_buttons)
+
+    # SL Row
+    sl_row = [InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="set_sl"), InlineKeyboardButton(f"{sl_token_pct}", callback_data="set_sl_token_pct")]
+    buttons.append(sl_row)
+
+    # Add TP / Chart Row
+    row_add = []
+    if len(tps) < 3:
+        row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
+    row_add.append(InlineKeyboardButton("📊 Chart", callback_data="chart"))
+    buttons.append(row_add)
 
     buttons += [
-        tp_row,
-        sl_row,
-        [InlineKeyboardButton("＋ Add TP", callback_data="add_tp"), InlineKeyboardButton("📊 Chart", callback_data="chart")],
         [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")],
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Confirm", callback_data="confirm_market")]
     ]
-    return await send_ui(update, context, header, buttons, is_new_message) # <--- An saka return a nan
+    await send_ui(update, context, header, buttons, is_new_message)
 
-# ================= 3. LIMIT UI =================
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     query = update.callback_query
     if query and not is_new_message: await query.answer()
     
-    mint = context.user_data.get("mint", "")
+    mint = context.user_data.get("mint", "")[:4]
     side = context.user_data.get("side", "buy")
     toggle = context.user_data.get("toggle", "mcap")
     slip = context.user_data.get("slip", 1.0)
-    
-    tp_pct = context.user_data.get("tp_pct", "+00%")
-    tp_token_pct = context.user_data.get("tp_token_pct", "00%")
-    sl_pct = context.user_data.get("sl_pct", "-00%")
+    sl = context.user_data.get("sl", "Not Set")
     sl_token_pct = context.user_data.get("sl_token_pct", "00%")
+    tps = context.user_data.get("tps", [])
     
-    header = f"**{side.upper()} LIMIT {mint[:4]}**\nCurrent {'Mcap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\nEntry: $100k\nExpiry: 8h"
+    header = f"**{side.upper()} LIMIT {mint}**\nCurrent {'Mcap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\nEntry: $100k\nExpiry: 8h"
     
-    tp_row = [InlineKeyboardButton(f"🎯 TP: {tp_pct}", callback_data="set_tp_pct"), InlineKeyboardButton(f"{tp_token_pct}", callback_data="set_tp_token_pct")]
-    sl_row = [InlineKeyboardButton(f"🛑 SL: {sl_pct}", callback_data="set_sl_pct"), InlineKeyboardButton(f"{sl_token_pct}", callback_data="set_sl_token_pct")]
-
     buttons = [
         [InlineKeyboardButton("MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("✳️ LIMIT", callback_data="switch_mode_limit")],
         [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")],
-        [InlineKeyboardButton("✅ $5", callback_data="val_$5"), InlineKeyboardButton("$10", callback_data="val_$10"), InlineKeyboardButton("$15", callback_data="val_$15"), InlineKeyboardButton("✏️", callback_data="custom_input_amt")],
-        tp_row,
-        sl_row,
-        [InlineKeyboardButton("＋ Add TP", callback_data="add_tp"), InlineKeyboardButton("📊 Chart", callback_data="chart")],
+        [InlineKeyboardButton("✅ $5", callback_data="val_$5"), InlineKeyboardButton("$10", callback_data="val_$10"), InlineKeyboardButton("$15", callback_data="val_$15"), InlineKeyboardButton("✏️", callback_data="custom_input_amt")]
+    ]
+
+    tp_buttons = await generate_tp_buttons(context)
+    buttons.extend(tp_buttons)
+    buttons.append([InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="set_sl"), InlineKeyboardButton(f"{sl_token_pct}", callback_data="set_sl_token_pct")])
+    
+    row_add = []
+    if len(tps) < 3:
+        row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
+    row_add.append(InlineKeyboardButton("📊 Chart", callback_data="chart"))
+    buttons.append(row_add)
+
+    buttons += [
         [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")],
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"), InlineKeyboardButton("🔄", callback_data="refresh_ui")]
     ]
-    return await send_ui(update, context, header, buttons, is_new_message) # <--- An saka return a nan
+    await send_ui(update, context, header, buttons, is_new_message)
 
-# ================= 4. HANDLERS =================
+# ================= 3. HANDLERS =================
 async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -196,54 +208,73 @@ async def noop_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> st
     await query.answer()
     return await refresh_ui(update, context)
 
-# --- TP/SL HANDLERS ---
-async def set_tp_pct_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+# --- TP & SL HANDLERS ---
+async def set_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
-    await query.edit_message_text("🎯 **Set TP Percentage** (e.g., `+50%`):\n\n/cancel to abort.")
-    return "AWAIT_TP_PCT"
-
-async def set_tp_pct_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    val = update.message.text.strip()
-    context.user_data["tp_pct"] = val
-    await update.message.reply_text(f"✅ TP set to {val}")
-    return await refresh_ui(update, context, is_new_message=True)
-
-async def set_tp_token_pct_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    query = update.callback_query
-    await query.answer()
-    await query.edit_message_text("🎯 **Set TP Token %** (e.g., `100%`):\n\n/cancel to abort.")
-    return "AWAIT_TP_TOKEN_PCT"
-
-async def set_tp_token_pct_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    val = update.message.text.strip()
-    context.user_data["tp_token_pct"] = val
-    await update.message.reply_text(f"✅ TP Token % set to {val}")
-    return await refresh_ui(update, context, is_new_message=True)
-
-async def set_sl_pct_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    query = update.callback_query
-    await query.answer()
-    await query.edit_message_text("🛑 **Set SL Percentage** (e.g., `-30%`):\n\n/cancel to abort.")
+    await query.edit_message_text("🛑 **Set Stop Loss (SL) Percentage** (e.g., `-30%`):\n\n/cancel to abort.")
     return "AWAIT_SL_PCT"
 
-async def set_sl_pct_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+async def set_sl_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = update.message.text.strip()
-    context.user_data["sl_pct"] = val
+    if not is_valid_pct(val):
+        await update.message.reply_text("❌ Invalid format. Please send a valid percentage (e.g., -30%).")
+        return "AWAIT_SL_PCT"
+    
+    context.user_data["sl"] = val
     await update.message.reply_text(f"✅ SL set to {val}")
     return await refresh_ui(update, context, is_new_message=True)
 
 async def set_sl_token_pct_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
-    await query.edit_message_text("🛑 **Set SL Token %** (e.g., `100%`):\n\n/cancel to abort.")
+    await query.edit_message_text("🛑 **Set SL Token Percentage** (e.g., `100%`):\n\n/cancel to abort.")
     return "AWAIT_SL_TOKEN_PCT"
 
 async def set_sl_token_pct_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = update.message.text.strip()
+    if not is_valid_pct(val):
+        await update.message.reply_text("❌ Invalid format. Please send a valid percentage (e.g., 100%).")
+        return "AWAIT_SL_TOKEN_PCT"
+        
     context.user_data["sl_token_pct"] = val
     await update.message.reply_text(f"✅ SL Token % set to {val}")
     return await refresh_ui(update, context, is_new_message=True)
+
+async def add_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+    await query.edit_message_text("🎯 **Add TP**\n\nSend the **Price Percentage** (e.g., `+50%`):\n\n/cancel to abort.")
+    return "AWAIT_ADD_TP_PCT"
+
+async def add_tp_pct_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    val = update.message.text.strip()
+    if not is_valid_pct(val):
+        await update.message.reply_text("❌ Invalid format. Please send a valid percentage (e.g., +50%).")
+        return "AWAIT_ADD_TP_PCT"
+        
+    context.user_data["temp_tp_pct"] = val
+    await update.message.reply_text("🎯 **Add TP**\n\nSend the **Token Percentage** to sell (e.g., `100%`):")
+    return "AWAIT_ADD_TP_TOKEN_PCT"
+
+async def add_tp_token_pct_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    val = update.message.text.strip()
+    if not is_valid_pct(val):
+        await update.message.reply_text("❌ Invalid format. Please send a valid percentage (e.g., 100%).")
+        return "AWAIT_ADD_TP_TOKEN_PCT"
+        
+    tps = context.user_data.get("tps", [])
+    tps.append({"pct": context.user_data["temp_tp_pct"], "token": val})
+    context.user_data["tps"] = tps
+    
+    await update.message.reply_text(f"✅ TP{tps.__len__()} added: Price {context.user_data['temp_tp_pct']}, Token {val}")
+    return await refresh_ui(update, context, is_new_message=True)
+
+async def edit_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+    # A nan za a iya saka logic na goge TP ko gyara shi idan an so
+    return await refresh_ui(update, context)
 
 async def cancel_conv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     await update.message.reply_text("❌ Cancelled.")
@@ -315,7 +346,6 @@ async def send_ui(update, context, text, buttons, is_new_message):
 
 async def toggle_side(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
-    await query.answer() # <--- An saka wannan a nan
     context.user_data["side"] = query.data.replace("side_", "")
     return await refresh_ui(update, context)
 
@@ -329,9 +359,6 @@ async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     mint = context.user_data.get("mint")
-    if not mint: 
-        await query.message.reply_text("❌ No token selected.")
-        return "AWAIT_TOKEN"
+    if not mint: return await query.message.reply_text("❌ No token selected.")
     url = f"https://dexscreener.com/solana/{mint}"
     await query.message.reply_text(f"📊 **Chart for {mint[:6]}...**\n\n[Click here to view the chart]({url})", parse_mode=ParseMode.MARKDOWN, disable_web_page_preview=False)
-    return "AWAIT_TOKEN" # <--- An saka wannan domin tattaunawar ta ci gaba
