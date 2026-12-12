@@ -1,18 +1,27 @@
-import os
 import requests
-from config import JUPITER_API_KEY
 
-JUP_BASE = "https://api.jup.ag"
-HEADERS = {"x-api-key": JUPITER_API_KEY}
-
-def get_token_price(mint: str) -> float | None:
+def get_token_data(mint: str) -> dict:
+    """
+    Fetches real-time price and market cap from DexScreener.
+    Returns a dictionary with 'price', 'mcap', and 'symbol'.
+    """
+    default_data = {"price": 0.0, "mcap": 0.0, "symbol": mint[:4].upper()}
     try:
-        url = f"{JUP_BASE}/tokens/v2/search"
-        resp = requests.get(url, params={"query": mint}, headers=HEADERS, timeout=10)
-        if resp.status_code == 200:
-            data = resp.json()
-            if isinstance(data, list) and len(data) > 0:
-                return data[0].get("usdPrice")
-    except Exception:
-        pass
-    return None
+        url = f"https://api.dexscreener.com/latest/dex/tokens/{mint}"
+        response = requests.get(url, timeout=5)
+        response.raise_for_status()
+        data = response.json()
+        
+        if data.get("pairs"):
+            # Get the most liquid pair
+            pair = data["pairs"][0]
+            price = float(pair.get("priceUsd", 0))
+            mcap = float(pair.get("fdv", 0)) # FDV is often used as Market Cap for new tokens
+            symbol = pair.get("baseToken", {}).get("symbol", mint[:4].upper())
+            
+            return {"price": price, "mcap": mcap, "symbol": symbol}
+            
+    except Exception as e:
+        print(f"Error fetching price: {e}")
+        
+    return default_data
