@@ -24,7 +24,10 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["toggle"] = "mcap"
     context.user_data["selected_amt"] = "$5"
     context.user_data["slip"] = 1.0
-    context.user_data["tps"] = [] # List for TPs
+    
+    # An saka TP1 a matsayin default
+    context.user_data["tps"] = [{"pct": "+50%", "token": "100%"}]
+    
     context.user_data["sl"] = "Not Set"
     context.user_data["sl_token_pct"] = "00%"
 
@@ -124,7 +127,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     row_add = []
     if len(tps) < 3:
         row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
-    if len(tps) > 0:
+    if len(tps) > 1: # Yana fitowa ne kawai idan akwai TP2
         row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
     row_add.append(InlineKeyboardButton("📊 Chart", callback_data="chart"))
     buttons.append(row_add)
@@ -163,7 +166,7 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     row_add = []
     if len(tps) < 3:
         row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
-    if len(tps) > 0:
+    if len(tps) > 1: # Yana fitowa ne kawai idan akwai TP2
         row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
     row_add.append(InlineKeyboardButton("📊 Chart", callback_data="chart"))
     buttons.append(row_add)
@@ -280,9 +283,12 @@ async def remove_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     query = update.callback_query
     await query.answer()
     tps = context.user_data.get("tps", [])
-    if tps:
-        tps.pop() # Yana goge na karshe
+    
+    # Yana goge na karshe ne kawai idan akwai fiye da daya
+    if len(tps) > 1:
+        tps.pop() 
         context.user_data["tps"] = tps
+        
     return await refresh_ui(update, context)
 
 async def edit_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
