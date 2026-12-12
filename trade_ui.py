@@ -8,8 +8,8 @@ from fund_manager import get_token_balance
 from tracker import record_buy, record_sell
 from history import log_trade
 from fee_manager import has_traded_before, record_trade
+from price_feed import get_token_data
 
-# Helper to validate percentage input (e.g., +50%, -30%, 100)
 def is_valid_pct(text):
     return bool(re.match(r'^[+-]?\d+(\.\d+)?%?$', text.strip()))
 
@@ -24,10 +24,7 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["toggle"] = "mcap"
     context.user_data["selected_amt"] = "$5"
     context.user_data["slip"] = 1.0
-    
-    # An saka TP1 a matsayin default
     context.user_data["tps"] = [{"pct": "+50%", "token": "100%"}]
-    
     context.user_data["sl"] = "Not Set"
     context.user_data["sl_token_pct"] = "00%"
 
@@ -46,9 +43,18 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
     if len(mint) < 32:
         await update.message.reply_text("❌ Invalid Token Address. Try again:")
         return "AWAIT_TOKEN"
+    
     try: await update.message.delete()
     except Exception: pass
+    
     context.user_data["mint"] = mint
+    
+    # Neman bayanan gaske daga DexScreener
+    token_data = get_token_data(mint)
+    context.user_data["mcap"] = token_data["mcap"]
+    context.user_data["price"] = token_data["price"]
+    context.user_data["symbol"] = token_data["symbol"]
+    
     return await refresh_ui(update, context, is_new_message=True)
 
 async def refresh_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
@@ -75,7 +81,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     query = update.callback_query
     if query and not is_new_message: await query.answer()
     
-    mint = context.user_data.get("mint", "")[:4]
+    symbol = context.user_data.get("symbol", "TOKEN")
     side = context.user_data.get("side", "buy")
     toggle = context.user_data.get("toggle", "mcap")
     selected = context.user_data.get("selected_amt", "$5")
@@ -83,8 +89,17 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     sl = context.user_data.get("sl", "Not Set")
     sl_token_pct = context.user_data.get("sl_token_pct", "00%")
     tps = context.user_data.get("tps", [])
+    
+    mcap = context.user_data.get("mcap", 0)
+    price = context.user_data.get("price", 0)
 
-    header = f"**{side.upper()} {mint}**\nCurrent {'Market Cap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\n"
+    # Nuna Market Cap ko Price bisa ga abin da aka zaba
+    if toggle == "mcap":
+        display_val = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
+        header = f"**{side.upper()} {symbol}**\nCurrent Market Cap: {display_val} [↔️]\n\n"
+    else:
+        display_val = f"${price:.6f}" if price > 0 else "Unknown"
+        header = f"**{side.upper()} {symbol}**\nCurrent Price: {display_val} [↔️]\n\n"
     
     if side == "buy":
         header += f"**Buy Amount** (Selected: {selected})"
@@ -115,19 +130,16 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
             pcts
         ]
 
-    # Saka TP Buttons
     tp_buttons = await generate_tp_buttons(context)
     buttons.extend(tp_buttons)
 
-    # SL Row
     sl_row = [InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="set_sl"), InlineKeyboardButton(f"{sl_token_pct}", callback_data="set_sl_token_pct")]
     buttons.append(sl_row)
 
-    # Add TP / Remove TP / Chart Row (A LAYI DAYA)
     row_add = []
     if len(tps) < 3:
         row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
-    if len(tps) > 1: # Yana fitowa ne kawai idan akwai TP2
+    if len(tps) > 1:
         row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
     row_add.append(InlineKeyboardButton("📊 Chart", callback_data="chart"))
     buttons.append(row_add)
@@ -142,7 +154,7 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     query = update.callback_query
     if query and not is_new_message: await query.answer()
     
-    mint = context.user_data.get("mint", "")[:4]
+    symbol = context.user_data.get("symbol", "TOKEN")
     side = context.user_data.get("side", "buy")
     toggle = context.user_data.get("toggle", "mcap")
     slip = context.user_data.get("slip", 1.0)
@@ -150,7 +162,15 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     sl_token_pct = context.user_data.get("sl_token_pct", "00%")
     tps = context.user_data.get("tps", [])
     
-    header = f"**{side.upper()} LIMIT {mint}**\nCurrent {'Mcap' if toggle == 'mcap' else 'Price'}: $105k [↔️]\n\nEntry: $100k\nExpiry: 8h"
+    mcap = context.user_data.get("mcap", 0)
+    price = context.user_data.get("price", 0)
+
+    if toggle == "mcap":
+        display_val = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
+        header = f"**{side.upper()} LIMIT {symbol}**\nCurrent Mcap: {display_val} [↔️]\n\nExpiry: 8h"
+    else:
+        display_val = f"${price:.6f}" if price > 0 else "Unknown"
+        header = f"**{side.upper()} LIMIT {symbol}**\nCurrent Price: {display_val} [↔️]\n\nExpiry: 8h"
     
     buttons = [
         [InlineKeyboardButton("MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("✳️ LIMIT", callback_data="switch_mode_limit")],
@@ -162,11 +182,10 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     buttons.extend(tp_buttons)
     buttons.append([InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="set_sl"), InlineKeyboardButton(f"{sl_token_pct}", callback_data="set_sl_token_pct")])
     
-    # Add TP / Remove TP / Chart Row (A LAYI DAYA)
     row_add = []
     if len(tps) < 3:
         row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
-    if len(tps) > 1: # Yana fitowa ne kawai idan akwai TP2
+    if len(tps) > 1:
         row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
     row_add.append(InlineKeyboardButton("📊 Chart", callback_data="chart"))
     buttons.append(row_add)
@@ -216,7 +235,6 @@ async def noop_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> st
     await query.answer()
     return await refresh_ui(update, context)
 
-# --- TP & SL HANDLERS ---
 async def set_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -278,13 +296,11 @@ async def add_tp_token_pct_save(update: Update, context: ContextTypes.DEFAULT_TY
     await update.message.reply_text(f"✅ TP{tps.__len__()} added: Price {context.user_data['temp_tp_pct']}, Token {val}")
     return await refresh_ui(update, context, is_new_message=True)
 
-# Wannan shine function din da zai goge TP
 async def remove_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
     tps = context.user_data.get("tps", [])
     
-    # Yana goge na karshe ne kawai idan akwai fiye da daya
     if len(tps) > 1:
         tps.pop() 
         context.user_data["tps"] = tps
@@ -305,7 +321,6 @@ async def not_ready(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     await query.answer("This feature is coming soon!", show_alert=True)
     return await refresh_ui(update, context)
 
-# --- Confirm Trade Handler ---
 async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -355,7 +370,6 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         
     return ConversationHandler.END
 
-# ================= HELPER FUNCTIONS =================
 async def send_ui(update, context, text, buttons, is_new_message):
     markup = InlineKeyboardMarkup(buttons)
     if is_new_message or not update.callback_query:
