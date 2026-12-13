@@ -14,6 +14,21 @@ from price_feed import get_token_data
 def is_valid_pct(text):
     return bool(re.match(r'^[+-]?\d+(\.\d+)?%?$', text.strip()))
 
+def format_pct(text, mode="token"):
+    """Formats input to ensure +, -, and % are correct."""
+    cleaned = text.replace('%', '').strip()
+    try:
+        val = float(cleaned)
+    except ValueError:
+        return None
+        
+    if mode == "tp":
+        return f"+{abs(val):g}%"
+    elif mode == "sl":
+        return f"-{abs(val):g}%"
+    else:
+        return f"{abs(val):g}%"
+
 # ================= 1. MAIN TRADE MENU =================
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
@@ -40,7 +55,6 @@ async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     return await trade_menu(update, context)
 
 async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    """Fetches data and builds UI. Wrapped in try/except to prevent freezing."""
     try:
         mint = update.message.text.strip()
         if len(mint) < 32:
@@ -51,17 +65,13 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
         except Exception: pass
         
         context.user_data["mint"] = mint
-        
-        # Neman bayanan gaske (tare da timeout)
         token_data = await get_token_data(mint)
         context.user_data["mcap"] = token_data.get("mcap", 0)
         context.user_data["price"] = token_data.get("price", 0)
         context.user_data["symbol"] = token_data.get("symbol", mint[:4].upper())
         
         return await refresh_ui(update, context, is_new_message=True)
-        
     except Exception as e:
-        # Idan wata matsala ta faru, a sanar da mai amfani ba tare da daskarewa ba
         await update.message.reply_text(f"❌ Error processing token: `{e}`\n\nPlease try again.", parse_mode=ParseMode.MARKDOWN)
         return "AWAIT_TOKEN"
 
@@ -161,14 +171,8 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         ]
         
         return await send_ui(update, context, header, buttons, is_new_message)
-        
     except Exception as e:
-        # Kariya idan gina UI ya kasa
-        error_msg = f"❌ Error building UI: `{e}`"
-        if update.callback_query:
-            await update.callback_query.message.reply_text(error_msg, parse_mode=ParseMode.MARKDOWN)
-        else:
-            await update.message.reply_text(error_msg, parse_mode=ParseMode.MARKDOWN)
+        await update.effective_message.reply_text(f"❌ Error: `{e}`", parse_mode=ParseMode.MARKDOWN)
         return "AWAIT_TOKEN"
 
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
@@ -220,13 +224,8 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
         ]
         
         return await send_ui(update, context, header, buttons, is_new_message)
-
     except Exception as e:
-        error_msg = f"❌ Error building UI: `{e}`"
-        if update.callback_query:
-            await update.callback_query.message.reply_text(error_msg, parse_mode=ParseMode.MARKDOWN)
-        else:
-            await update.message.reply_text(error_msg, parse_mode=ParseMode.MARKDOWN)
+        await update.effective_message.reply_text(f"❌ Error: `{e}`", parse_mode=ParseMode.MARKDOWN)
         return "AWAIT_TOKEN"
 
 # ================= 3. HANDLERS =================
@@ -249,6 +248,7 @@ async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data["selected_amt"] = f"${amount}"
     return await refresh_ui(update, context, is_new_message=True)
 
+# --- TP LOGIC ---
 async def edit_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -265,8 +265,8 @@ async def edit_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     return "AWAIT_TP_PRICE"
 
 async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    val = update.message.text.strip()
-    if not is_valid_pct(val):
+    val = format_pct(update.message.text, "tp")
+    if not val:
         await update.message.reply_text("❌ Invalid format. Use e.g., +30%.")
         return "AWAIT_TP_PRICE"
     
@@ -282,13 +282,26 @@ async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     return "AWAIT_TP_TOKEN"
 
 async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    val = update.message.text.strip()
-    if not is_valid_pct(val):
+    val = format_pct(update.message.text, "token")
+    if not val:
         await update.message.reply_text("❌ Invalid format. Use e.g., 50%.")
         return "AWAIT_TP_TOKEN"
     
+    # Duba iyaka ta 100%
+    new_token_val = float(val.replace('%', ''))
     idx = context.user_data["editing_tp_index"]
     tps = context.user_data.get("tps", [])
+    
+    current_total = 0
+    for i, tp in enumerate(tps):
+        if i != idx and tp['token'] != '00%':
+            current_total += float(tp['token'].replace('%', ''))
+            
+    if current_total + new_token_val > 100:
+        remaining = 100 - current_total
+        await update.message.reply_text(f"❌ Total TP Token % cannot exceed 100%. You have only {remaining:g}% remaining.")
+        return "AWAIT_TP_TOKEN"
+
     if idx < len(tps):
         tps[idx] = {"pct": context.user_data["temp_tp_price"], "token": val}
     context.user_data["tps"] = tps
@@ -298,6 +311,7 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     
     return await refresh_ui(update, context, is_new_message=True)
 
+# --- SL LOGIC ---
 async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -312,8 +326,8 @@ async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     return "AWAIT_SL_PRICE"
 
 async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    val = update.message.text.strip()
-    if not is_valid_pct(val):
+    val = format_pct(update.message.text, "sl")
+    if not val:
         await update.message.reply_text("❌ Invalid format. Use e.g., -30%.")
         return "AWAIT_SL_PRICE"
     
@@ -328,8 +342,8 @@ async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     return "AWAIT_SL_TOKEN"
 
 async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    val = update.message.text.strip()
-    if not is_valid_pct(val):
+    val = format_pct(update.message.text, "token")
+    if not val:
         await update.message.reply_text("❌ Invalid format. Use e.g., 100%.")
         return "AWAIT_SL_TOKEN"
     
@@ -341,11 +355,19 @@ async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     
     return await refresh_ui(update, context, is_new_message=True)
 
+# --- ADD/REMOVE TP ---
 async def add_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
     
     tps = context.user_data.get("tps", [])
+    
+    # Duba idan 100% ya cika
+    current_total = sum(float(tp['token'].replace('%', '')) for tp in tps if tp['token'] != '00%')
+    if current_total >= 100:
+        await query.answer("❌ You have already allocated 100% of your tokens.", show_alert=True)
+        return "AWAIT_TOKEN"
+        
     tps.append({"pct": "Not Set", "token": "00%"})
     context.user_data["tps"] = tps
     
@@ -362,6 +384,7 @@ async def remove_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         
     return await refresh_ui(update, context)
 
+# --- OTHER HANDLERS ---
 async def adjust_slippage(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -427,11 +450,4 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
                 await query.edit_message_text("❌ Error: You do not have this token.")
                 return ConversationHandler.END
             if amount_str.endswith("%"):
-                pct = float(amount_str.replace("%", "")) / 100
-                amount_tokens = int(token_balance * pct)
-            else:
-                amount_tokens = int(float(amount_str))
-            res = await sell_to_usdc(uid, mint, amount_tokens)
-            if res.get("success"):
-                await record_sell(uid, mint, amount_tokens, amount_tokens / 1_000_000, 0)
-                await log_trade(user_id=uid, trade_id=res["signature"], side="sell", token_mint=mint, token_symbol=mint[:6], amount_raw=amount_tokens, amount_ui=amount_tokens / 1_000_000, price_usd=0, total_usdc=0, fee_usdc=
+    
