@@ -199,15 +199,15 @@ def main():
     },
     fallbacks=[
         CommandHandler("cancel", cancel_conv),
-        # Wannan yana kama duk dannawar da ba a amsa ta ba a lokacin da ake jiran rubutu
+        # This silently stops the loading spinner if a button is clicked during a text input state
         CallbackQueryHandler(
-            lambda u, c: u.callback_query.answer("Please finish the current input or /cancel to abort.", show_alert=True),
+            lambda u, c: u.callback_query.answer(),
             pattern="^.*$"
         )
     ],
     allow_reentry=True
-    )
-    app.add_handler(trade_conv)
+)
+app.add_handler(trade_conv)
 
     settings_conv = ConversationHandler(
         entry_points=[
