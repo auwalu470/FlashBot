@@ -400,4 +400,4 @@ async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE):
     mint = context.user_data.get("mint")
     if not mint: return await query.message.reply_text("❌ No token selected.")
     url = f"https://dexscreener.com/solana/{mint}"
-                                                                                  
+        
