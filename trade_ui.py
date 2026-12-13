@@ -1,5 +1,4 @@
 import re
-import asyncio
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
@@ -14,7 +13,6 @@ from price_feed import get_token_data
 def is_valid_pct(text):
     return bool(re.match(r'^[+-]?\d+(\.\d+)?%?$', text.strip()))
 
-# ================= 1. MAIN TRADE MENU =================
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     if query: await query.answer()
@@ -51,7 +49,7 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
     context.user_data["mint"] = mint
     
     try:
-        # An gyara: get_token_data tana async ne, don haka muna kiran ta kai tsaye
+        # An saka await a nan domin get_token_data tana async ce
         token_data = await get_token_data(mint)
         context.user_data["mcap"] = token_data["mcap"]
         context.user_data["price"] = token_data["price"]
@@ -74,7 +72,6 @@ async def switch_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
     context.user_data["trade_mode"] = query.data.replace("switch_mode_", "")
     return await refresh_ui(update, context)
 
-# ================= 2. UI GENERATOR =================
 async def generate_tp_buttons(context):
     tps = context.user_data.get("tps", [])
     buttons = []
@@ -83,9 +80,6 @@ async def generate_tp_buttons(context):
     return buttons
 
 async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
-    query = update.callback_query
-    # An cire query.answer() a nan domin an riga an kira shi a handlers din da ke kiransa
-    
     symbol = context.user_data.get("symbol", "TOKEN")
     side = context.user_data.get("side", "buy")
     toggle = context.user_data.get("toggle", "mcap")
@@ -155,9 +149,6 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     await send_ui(update, context, header, buttons, is_new_message)
 
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
-    query = update.callback_query
-    # An cire query.answer() a nan ma
-    
     symbol = context.user_data.get("symbol", "TOKEN")
     side = context.user_data.get("side", "buy")
     toggle = context.user_data.get("toggle", "mcap")
@@ -200,7 +191,6 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     ]
     await send_ui(update, context, header, buttons, is_new_message)
 
-# ================= 3. HANDLERS =================
 async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -374,7 +364,6 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         
     return ConversationHandler.END
 
-# ================= HELPER FUNCTIONS =================
 async def send_ui(update, context, text, buttons, is_new_message):
     markup = InlineKeyboardMarkup(buttons)
     try:
@@ -383,16 +372,19 @@ async def send_ui(update, context, text, buttons, is_new_message):
         else:
             await update.callback_query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.MARKDOWN)
     except Exception as e:
-        # Gyara: Kama MessageNotModified domin kada ya makale
         if "Message is not modified" in str(e):
-            pass
+            pass # Babu wani abu da zai canza, don haka kar a damu
         else:
             print(f"Error in send_ui: {e}")
+            try:
+                await update.effective_message.reply_text(text, reply_markup=markup, parse_mode=ParseMode.MARKDOWN)
+            except Exception as e2:
+                print(f"Error sending new message: {e2}")
     return "AWAIT_TOKEN"
 
 async def toggle_side(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
-    await query.answer() # Gyara: An saka wannan domin kada ya makale
+    await query.answer()
     context.user_data["side"] = query.data.replace("side_", "")
     return await refresh_ui(update, context)
 
@@ -406,4 +398,6 @@ async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     mint = context.user_data.get("mint")
-    if not mint: return await que
+    if not mint: return await query.message.reply_text("❌ No token selected.")
+    url = f"https://dexscreener.com/solana/{mint}"
+                                                                                  
