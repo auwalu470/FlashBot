@@ -25,7 +25,6 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["toggle"] = "mcap"
     context.user_data["selected_amt"] = "$5"
     context.user_data["slip"] = 1.0
-    # An fara da Not Set
     context.user_data["tps"] = [{"pct": "Not Set", "token": "00%"}]
     context.user_data["sl"] = "Not Set"
     context.user_data["sl_token_pct"] = "00%"
@@ -46,12 +45,12 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
         await update.message.reply_text("❌ Invalid Token Address. Try again:")
         return "AWAIT_TOKEN"
     
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     
     context.user_data["mint"] = mint
-    
-    # An gyara: get_token_data tana async ne
     token_data = await get_token_data(mint)
     context.user_data["mcap"] = token_data["mcap"]
     context.user_data["price"] = token_data["price"]
@@ -76,7 +75,6 @@ async def generate_tp_buttons(context):
     tps = context.user_data.get("tps", [])
     buttons = []
     for i, tp in enumerate(tps):
-        # Danna wannan maballin zai fara tambayar Price sannan Token
         buttons.append([
             InlineKeyboardButton(f"🎯 TP{i+1}: {tp['pct']}", callback_data=f"edit_tp_{i}"),
             InlineKeyboardButton(f"{tp['token']}", callback_data=f"edit_tp_token_{i}")
@@ -84,8 +82,6 @@ async def generate_tp_buttons(context):
     return buttons
 
 async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
-    query = update.callback_query
-    
     symbol = context.user_data.get("symbol", "TOKEN")
     side = context.user_data.get("side", "buy")
     toggle = context.user_data.get("toggle", "mcap")
@@ -137,7 +133,6 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     tp_buttons = await generate_tp_buttons(context)
     buttons.extend(tp_buttons)
 
-    # SL Row - Danna shi zai fara tambayar Price sannan Token
     sl_row = [
         InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="edit_sl"),
         InlineKeyboardButton(f"{sl_token_pct}", callback_data="edit_sl_token")
@@ -157,12 +152,9 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Confirm", callback_data="confirm_market")]
     ]
     
-    # GYARA: Saka return a nan
     return await send_ui(update, context, header, buttons, is_new_message)
 
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
-    query = update.callback_query
-    
     symbol = context.user_data.get("symbol", "TOKEN")
     side = context.user_data.get("side", "buy")
     toggle = context.user_data.get("toggle", "mcap")
@@ -209,7 +201,6 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"), InlineKeyboardButton("🔄", callback_data="refresh_ui")]
     ]
     
-    # GYARA: Saka return a nan
     return await send_ui(update, context, header, buttons, is_new_message)
 
 # ================= 3. HANDLERS =================
@@ -227,21 +218,23 @@ async def custom_amount_start(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     amount = update.message.text.strip()
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     context.user_data["selected_amt"] = f"${amount}"
     return await refresh_ui(update, context, is_new_message=True)
 
-# --- SABON TSARIN TP (Sequential) ---
 async def edit_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
     idx = int(query.data.replace("edit_tp_", ""))
     context.user_data["editing_tp_index"] = idx
     
-    # Goge tsohon sakon
-    try: await query.message.delete()
-    except Exception: pass
+    try:
+        await query.message.delete()
+    except Exception:
+        pass
     
     await context.bot.send_message(
         chat_id=query.message.chat_id, 
@@ -256,8 +249,10 @@ async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return "AWAIT_TP_PRICE"
     
     context.user_data["temp_tp_price"] = val
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     
     idx = context.user_data["editing_tp_index"]
     await context.bot.send_message(
@@ -278,18 +273,21 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
         tps[idx] = {"pct": context.user_data["temp_tp_price"], "token": val}
     context.user_data["tps"] = tps
     
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     
     return await refresh_ui(update, context, is_new_message=True)
 
-# --- SABON TSARIN SL (Sequential) ---
 async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
     
-    try: await query.message.delete()
-    except Exception: pass
+    try:
+        await query.message.delete()
+    except Exception:
+        pass
     
     await context.bot.send_message(
         chat_id=query.message.chat_id, 
@@ -304,8 +302,10 @@ async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return "AWAIT_SL_PRICE"
     
     context.user_data["temp_sl_price"] = val
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     
     await context.bot.send_message(
         chat_id=update.message.chat_id, 
@@ -322,8 +322,10 @@ async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data["sl"] = context.user_data["temp_sl_price"]
     context.user_data["sl_token_pct"] = val
     
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     
     return await refresh_ui(update, context, is_new_message=True)
 
@@ -372,8 +374,10 @@ async def edit_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     return await refresh_ui(update, context)
 
 async def cancel_conv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     await update.message.reply_text("❌ Cancelled.")
     return ConversationHandler.END
 
@@ -382,7 +386,6 @@ async def not_ready(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     await query.answer("This feature is coming soon!", show_alert=True)
     return await refresh_ui(update, context)
 
-# --- Confirm Trade ---
 async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -432,7 +435,6 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         
     return ConversationHandler.END
 
-# ================= HELPER FUNCTIONS =================
 async def send_ui(update, context, text, buttons, is_new_message):
     markup = InlineKeyboardMarkup(buttons)
     try:
@@ -442,4 +444,15 @@ async def send_ui(update, context, text, buttons, is_new_message):
             await update.callback_query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.MARKDOWN)
     except Exception as e:
         if "Message is not modified" in str(e):
-  
+            pass
+        else:
+            print(f"Error in send_ui: {e}")
+    return "AWAIT_TOKEN"
+
+async def toggle_side(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+    context.user_data["side"] = query.data.replace("side_", "")
+    return await refresh_ui(update, context)
+
+async def toggle_mcap_price(updat
