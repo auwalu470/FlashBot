@@ -249,7 +249,7 @@ async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
 async def custom_amount_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
-    await query.edit_message_text("✏️ **Send custom amount** (e.g., `7.5`):\n\n/cancel to abort.")
+    await query.edit_message_text("$✏️ **Send custom amount** (e.g., `7.5`):\n\n/cancel to abort.")
     return "AWAIT_CUSTOM_AMT"
 
 async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
