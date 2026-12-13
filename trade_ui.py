@@ -1,4 +1,5 @@
 import re
+import asyncio
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
@@ -49,8 +50,8 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
     
     context.user_data["mint"] = mint
     
-    # Neman bayanan gaske daga DexScreener
-    token_data = get_token_data(mint)
+    # Gyara: An saka asyncio.to_thread domin kada ya toshe bot din
+    token_data = await asyncio.to_thread(get_token_data, mint)
     context.user_data["mcap"] = token_data["mcap"]
     context.user_data["price"] = token_data["price"]
     context.user_data["symbol"] = token_data["symbol"]
@@ -79,7 +80,7 @@ async def generate_tp_buttons(context):
 
 async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     query = update.callback_query
-    if query and not is_new_message: await query.answer()
+    # An cire query.answer() a nan domin an riga an kira shi a handlers din da ke kiransa
     
     symbol = context.user_data.get("symbol", "TOKEN")
     side = context.user_data.get("side", "buy")
@@ -93,7 +94,6 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     mcap = context.user_data.get("mcap", 0)
     price = context.user_data.get("price", 0)
 
-    # Nuna Market Cap ko Price bisa ga abin da aka zaba
     if toggle == "mcap":
         display_val = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
         header = f"**{side.upper()} {symbol}**\nCurrent Market Cap: {display_val} [↔️]\n\n"
@@ -152,7 +152,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
 
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     query = update.callback_query
-    if query and not is_new_message: await query.answer()
+    # An cire query.answer() a nan ma
     
     symbol = context.user_data.get("symbol", "TOKEN")
     side = context.user_data.get("side", "buy")
@@ -370,16 +370,25 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         
     return ConversationHandler.END
 
+# ================= HELPER FUNCTIONS =================
 async def send_ui(update, context, text, buttons, is_new_message):
     markup = InlineKeyboardMarkup(buttons)
-    if is_new_message or not update.callback_query:
-        await update.message.reply_text(text, reply_markup=markup, parse_mode=ParseMode.MARKDOWN)
-    else:
-        await update.callback_query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.MARKDOWN)
+    try:
+        if is_new_message or not update.callback_query:
+            await update.message.reply_text(text, reply_markup=markup, parse_mode=ParseMode.MARKDOWN)
+        else:
+            await update.callback_query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.MARKDOWN)
+    except Exception as e:
+        # Gyara: Kama MessageNotModified domin kada ya makale
+        if "Message is not modified" in str(e):
+            pass
+        else:
+            print(f"Error in send_ui: {e}")
     return "AWAIT_TOKEN"
 
 async def toggle_side(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
+    await query.answer() # Gyara: An saka wannan domin kada ya makale
     context.user_data["side"] = query.data.replace("side_", "")
     return await refresh_ui(update, context)
 
@@ -393,6 +402,4 @@ async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     mint = context.user_data.get("mint")
-    if not mint: return await query.message.reply_text("❌ No token selected.")
-    url = f"https://dexscreener.com/solana/{mint}"
-    await query.message.reply_text(f"📊 **Chart for {mint[:6]}...**\n\n[Click here to view the chart]({url})", parse_mode=ParseMode.MARKDOWN, disable_web_page_preview=False)
+    if not mint: return await que
