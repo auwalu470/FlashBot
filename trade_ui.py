@@ -32,7 +32,8 @@ def format_pct(text, mode="token"):
 # ================= 1. MAIN TRADE MENU =================
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
-    if query: await query.answer()
+    if query:
+        await query.answer()
     
     context.user_data.clear()
     context.user_data["trade_mode"] = "market"
@@ -47,8 +48,10 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     text = "Please Send the **Token Mint Address** you want to trade:"
     keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
     
-    if query: await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
-    else: await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    if query:
+        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
+    else:
+        await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     return "AWAIT_TOKEN"
 
 async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -61,24 +64,30 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
             await update.message.reply_text("❌ Invalid Token Address. Try again:")
             return "AWAIT_TOKEN"
         
-        try: await update.message.delete()
-        except Exception: pass
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
         
         context.user_data["mint"] = mint
+        
         token_data = await get_token_data(mint)
         context.user_data["mcap"] = token_data.get("mcap", 0)
         context.user_data["price"] = token_data.get("price", 0)
         context.user_data["symbol"] = token_data.get("symbol", mint[:4].upper())
         
         return await refresh_ui(update, context, is_new_message=True)
+        
     except Exception as e:
         await update.message.reply_text(f"❌ Error processing token: `{e}`\n\nPlease try again.", parse_mode=ParseMode.MARKDOWN)
         return "AWAIT_TOKEN"
 
 async def refresh_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     mode = context.user_data.get("trade_mode", "market")
-    if mode == "market": return await show_market_ui(update, context, is_new_message)
-    elif mode == "limit": return await show_limit_ui(update, context, is_new_message)
+    if mode == "market":
+        return await show_market_ui(update, context, is_new_message)
+    elif mode == "limit":
+        return await show_limit_ui(update, context, is_new_message)
     return "AWAIT_TOKEN"
 
 async def switch_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -171,6 +180,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         ]
         
         return await send_ui(update, context, header, buttons, is_new_message)
+        
     except Exception as e:
         await update.effective_message.reply_text(f"❌ Error: `{e}`", parse_mode=ParseMode.MARKDOWN)
         return "AWAIT_TOKEN"
@@ -224,6 +234,7 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
         ]
         
         return await send_ui(update, context, header, buttons, is_new_message)
+
     except Exception as e:
         await update.effective_message.reply_text(f"❌ Error: `{e}`", parse_mode=ParseMode.MARKDOWN)
         return "AWAIT_TOKEN"
@@ -243,8 +254,10 @@ async def custom_amount_start(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     amount = update.message.text.strip()
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     context.user_data["selected_amt"] = f"${amount}"
     return await refresh_ui(update, context, is_new_message=True)
 
@@ -255,8 +268,10 @@ async def edit_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     idx = int(query.data.replace("edit_tp_", ""))
     context.user_data["editing_tp_index"] = idx
     
-    try: await query.message.delete()
-    except Exception: pass
+    try:
+        await query.message.delete()
+    except Exception:
+        pass
     
     await context.bot.send_message(
         chat_id=query.message.chat_id, 
@@ -271,8 +286,10 @@ async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return "AWAIT_TP_PRICE"
     
     context.user_data["temp_tp_price"] = val
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     
     idx = context.user_data["editing_tp_index"]
     await context.bot.send_message(
@@ -287,7 +304,6 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text("❌ Invalid format. Use e.g., 50%.")
         return "AWAIT_TP_TOKEN"
     
-    # Duba iyaka ta 100%
     new_token_val = float(val.replace('%', ''))
     idx = context.user_data["editing_tp_index"]
     tps = context.user_data.get("tps", [])
@@ -306,8 +322,10 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
         tps[idx] = {"pct": context.user_data["temp_tp_price"], "token": val}
     context.user_data["tps"] = tps
     
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     
     return await refresh_ui(update, context, is_new_message=True)
 
@@ -316,8 +334,10 @@ async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     query = update.callback_query
     await query.answer()
     
-    try: await query.message.delete()
-    except Exception: pass
+    try:
+        await query.message.delete()
+    except Exception:
+        pass
     
     await context.bot.send_message(
         chat_id=query.message.chat_id, 
@@ -332,8 +352,10 @@ async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return "AWAIT_SL_PRICE"
     
     context.user_data["temp_sl_price"] = val
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     
     await context.bot.send_message(
         chat_id=update.message.chat_id, 
@@ -350,8 +372,10 @@ async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data["sl"] = context.user_data["temp_sl_price"]
     context.user_data["sl_token_pct"] = val
     
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     
     return await refresh_ui(update, context, is_new_message=True)
 
@@ -362,8 +386,11 @@ async def add_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> st
     
     tps = context.user_data.get("tps", [])
     
-    # Duba idan 100% ya cika
-    current_total = sum(float(tp['token'].replace('%', '')) for tp in tps if tp['token'] != '00%')
+    current_total = 0
+    for tp in tps:
+        if tp['token'] != '00%':
+            current_total += float(tp['token'].replace('%', ''))
+            
     if current_total >= 100:
         await query.answer("❌ You have already allocated 100% of your tokens.", show_alert=True)
         return "AWAIT_TOKEN"
@@ -391,8 +418,10 @@ async def adjust_slippage(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     action = query.data
     current_slip = context.user_data.get("slip", 1.0)
     
-    if action == "inc_slip": current_slip += 0.5
-    elif action == "dec_slip": current_slip -= 0.5
+    if action == "inc_slip":
+        current_slip += 0.5
+    elif action == "dec_slip":
+        current_slip -= 0.5
         
     current_slip = max(0.1, min(current_slip, 50.0))
     context.user_data["slip"] = current_slip
@@ -409,8 +438,10 @@ async def edit_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     return await refresh_ui(update, context)
 
 async def cancel_conv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    try: await update.message.delete()
-    except Exception: pass
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
     await update.message.reply_text("❌ Cancelled.")
     return ConversationHandler.END
 
@@ -445,9 +476,4 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
                 await record_buy(uid, mint, mint[:6], 1000000, 1.0, amount_usdc, amount_usdc)
                 await log_trade(user_id=uid, trade_id=res["signature"], side="buy", token_mint=mint, token_symbol=mint[:6], amount_raw=1000000, amount_ui=1.0, price_usd=amount_usdc, total_usdc=amount_usdc, fee_usdc=fee, slippage_bps=int(slip*100), tx_signature=res["signature"])
         else:
-            token_balance = await get_token_balance(uid, mint)
-            if token_balance <= 0:
-                await query.edit_message_text("❌ Error: You do not have this token.")
-                return ConversationHandler.END
-            if amount_str.endswith("%"):
-    
+            token_balance = await get
