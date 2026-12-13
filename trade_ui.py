@@ -455,4 +455,22 @@ async def toggle_side(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
     context.user_data["side"] = query.data.replace("side_", "")
     return await refresh_ui(update, context)
 
-async def toggle_mcap_price(updat
+async def toggle_side(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+    context.user_data["side"] = query.data.replace("side_", "")
+    return await refresh_ui(update, context)
+
+async def toggle_mcap_price(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer("Toggled!")
+    context.user_data["toggle"] = "price" if context.user_data.get("toggle") == "mcap" else "mcap"
+    return await refresh_ui(update, context)
+
+async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    mint = context.user_data.get("mint")
+    if not mint: return await query.message.reply_text("❌ No token selected.")
+    url = f"https://dexscreener.com/solana/{mint}"
+    await query.message.reply_text(f"📊 **Chart for {mint[:6]}...**\n\n[Click here to view the chart]({url})", parse_mode=ParseMode.MARKDOWN, disable_web_page_preview=False)
