@@ -169,37 +169,43 @@ def main():
     )
     app.add_handler(fund_conv)
 
-    # An gyara indentation din nan
     trade_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
-        states={
-            "AWAIT_TOKEN": [
-                CallbackQueryHandler(remove_tp_callback, pattern="^remove_tp$"),
-                CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
-                CallbackQueryHandler(toggle_side, pattern="^side_"),
-                CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
-                CallbackQueryHandler(refresh_ui, pattern="^refresh_ui$"),
-                CallbackQueryHandler(switch_mode, pattern="^switch_mode_"),
-                CallbackQueryHandler(select_amount, pattern="^val_"),
-                CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"),
-                CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
-                CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
-                CallbackQueryHandler(noop_handler, pattern="^noop$"),
-                CallbackQueryHandler(set_sl_start, pattern="^set_sl$"),
-                CallbackQueryHandler(set_sl_token_pct_start, pattern="^set_sl_token_pct$"),
-                CallbackQueryHandler(add_tp_start, pattern="^add_tp$"),
-                CallbackQueryHandler(edit_tp_callback, pattern="^edit_tp_"),
-                CallbackQueryHandler(not_ready, pattern="^(set_entry|set_expiry)$"),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
-            ],
-            "AWAIT_CUSTOM_AMT": [MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save)],
-            "AWAIT_SL_PCT": [MessageHandler(filters.TEXT & ~filters.COMMAND, set_sl_save)],
-            "AWAIT_SL_TOKEN_PCT": [MessageHandler(filters.TEXT & ~filters.COMMAND, set_sl_token_pct_save)],
-            "AWAIT_ADD_TP_PCT": [MessageHandler(filters.TEXT & ~filters.COMMAND, add_tp_pct_save)],
-            "AWAIT_ADD_TP_TOKEN_PCT": [MessageHandler(filters.TEXT & ~filters.COMMAND, add_tp_token_pct_save)],
-        },
-        fallbacks=[CommandHandler("cancel", cancel_conv)],
-        allow_reentry=True
+    entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
+    states={
+        "AWAIT_TOKEN": [
+            CallbackQueryHandler(remove_tp_callback, pattern="^remove_tp$"),
+            CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
+            CallbackQueryHandler(toggle_side, pattern="^side_"),
+            CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
+            CallbackQueryHandler(refresh_ui, pattern="^refresh_ui$"),
+            CallbackQueryHandler(switch_mode, pattern="^switch_mode_"),
+            CallbackQueryHandler(select_amount, pattern="^val_"),
+            CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"),
+            CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
+            CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
+            CallbackQueryHandler(noop_handler, pattern="^noop$"),
+            CallbackQueryHandler(set_sl_start, pattern="^set_sl$"),
+            CallbackQueryHandler(set_sl_token_pct_start, pattern="^set_sl_token_pct$"),
+            CallbackQueryHandler(add_tp_start, pattern="^add_tp$"),
+            CallbackQueryHandler(edit_tp_callback, pattern="^edit_tp_"),
+            CallbackQueryHandler(not_ready, pattern="^(set_entry|set_expiry)$"),
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
+        ],
+        "AWAIT_CUSTOM_AMT": [MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save)],
+        "AWAIT_SL_PCT": [MessageHandler(filters.TEXT & ~filters.COMMAND, set_sl_save)],
+        "AWAIT_SL_TOKEN_PCT": [MessageHandler(filters.TEXT & ~filters.COMMAND, set_sl_token_pct_save)],
+        "AWAIT_ADD_TP_PCT": [MessageHandler(filters.TEXT & ~filters.COMMAND, add_tp_pct_save)],
+        "AWAIT_ADD_TP_TOKEN_PCT": [MessageHandler(filters.TEXT & ~filters.COMMAND, add_tp_token_pct_save)],
+    },
+    fallbacks=[
+        CommandHandler("cancel", cancel_conv),
+        # Wannan yana kama duk dannawar da ba a amsa ta ba a lokacin da ake jiran rubutu
+        CallbackQueryHandler(
+            lambda u, c: u.callback_query.answer("Please finish the current input or /cancel to abort.", show_alert=True),
+            pattern="^.*$"
+        )
+    ],
+    allow_reentry=True
     )
     app.add_handler(trade_conv)
 
