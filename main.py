@@ -199,7 +199,6 @@ def main():
     },
     fallbacks=[
         CommandHandler("cancel", cancel_conv),
-        # This silently stops the loading spinner if a button is clicked during a text input state
         CallbackQueryHandler(
             lambda u, c: u.callback_query.answer(),
             pattern="^.*$"
