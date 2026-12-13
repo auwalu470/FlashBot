@@ -50,11 +50,15 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
     
     context.user_data["mint"] = mint
     
-    # Gyara: An saka asyncio.to_thread domin kada ya toshe bot din
-    token_data = await asyncio.to_thread(get_token_data, mint)
-    context.user_data["mcap"] = token_data["mcap"]
-    context.user_data["price"] = token_data["price"]
-    context.user_data["symbol"] = token_data["symbol"]
+    try:
+        # An gyara: get_token_data tana async ne, don haka muna kiran ta kai tsaye
+        token_data = await get_token_data(mint)
+        context.user_data["mcap"] = token_data["mcap"]
+        context.user_data["price"] = token_data["price"]
+        context.user_data["symbol"] = token_data["symbol"]
+    except Exception as e:
+        await update.message.reply_text(f"❌ Error fetching token data: `{e}`", parse_mode=ParseMode.MARKDOWN)
+        return "AWAIT_TOKEN"
     
     return await refresh_ui(update, context, is_new_message=True)
 
