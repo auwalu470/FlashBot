@@ -148,6 +148,77 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
     ]
     await send_ui(update, context, header, buttons, is_new_message)
 
+async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
+    symbol = context.user_data.get("symbol", "TOKEN")
+    side = context.user_data.get("side", "buy")
+    toggle = context.user_data.get("toggle", "mcap")
+    selected = context.user_data.get("selected_amt", "$5")
+    slip = context.user_data.get("slip", 1.0)
+    sl = context.user_data.get("sl", "Not Set")
+    sl_token_pct = context.user_data.get("sl_token_pct", "00%")
+    tps = context.user_data.get("tps", [])
+    
+    mcap = context.user_data.get("mcap", 0)
+    price = context.user_data.get("price", 0)
+
+    if toggle == "mcap":
+        display_val = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
+        header = f"**{side.upper()} {symbol}**\nCurrent Market Cap: {display_val} [↔️]\n\n"
+    else:
+        display_val = f"${price:.6f}" if price > 0 else "Unknown"
+        header = f"**{side.upper()} {symbol}**\nCurrent Price: {display_val} [↔️]\n\n"
+    
+    if side == "buy":
+        header += f"**Buy Amount** (Selected: {selected})"
+        amts = [
+            InlineKeyboardButton(f"{'✅' if selected == '$5' else ''} $5", callback_data="val_$5"), 
+            InlineKeyboardButton(f"{'✅' if selected == '$10' else ''} $10", callback_data="val_$10"), 
+            InlineKeyboardButton(f"{'✅' if selected == '$15' else ''} $15", callback_data="val_$15"), 
+            InlineKeyboardButton(f"{'✅' if selected == '$20' else ''} $20", callback_data="val_$20"), 
+            InlineKeyboardButton("✏️", callback_data="custom_input_amt")
+        ]
+        buttons = [
+            [InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
+            [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")], 
+            amts
+        ]
+    else:
+        header += f"**Sell Amount** (Selected: {selected})"
+        pcts = [
+            InlineKeyboardButton(f"{'✅' if selected == '25%' else ''} 25%", callback_data="val_25%"), 
+            InlineKeyboardButton(f"{'✅' if selected == '50%' else ''} 50%", callback_data="val_50%"), 
+            InlineKeyboardButton(f"{'✅' if selected == '75%' else ''} 75%", callback_data="val_75%"), 
+            InlineKeyboardButton(f"{'✅' if selected == '100%' else ''} 100%", callback_data="val_100%"), 
+            InlineKeyboardButton("✏️", callback_data="custom_input_amt")
+        ]
+        buttons = [
+            [InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
+            [InlineKeyboardButton("Buy", callback_data="side_buy"), InlineKeyboardButton("🔴 Sell", callback_data="side_sell")], 
+            pcts
+        ]
+
+    tp_buttons = await generate_tp_buttons(context)
+    buttons.extend(tp_buttons)
+
+    sl_row = [InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="set_sl"), InlineKeyboardButton(f"{sl_token_pct}", callback_data="set_sl_token_pct")]
+    buttons.append(sl_row)
+
+    row_add = []
+    if len(tps) < 3:
+        row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
+    if len(tps) > 1:
+        row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
+    row_add.append(InlineKeyboardButton("📊 Chart", callback_data="chart"))
+    buttons.append(row_add)
+
+    buttons += [
+        [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Confirm", callback_data="confirm_market")]
+    ]
+    
+    # GYARA A NAN 👇
+    return await send_ui(update, context, header, buttons, is_new_message)
+
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     symbol = context.user_data.get("symbol", "TOKEN")
     side = context.user_data.get("side", "buy")
@@ -189,7 +260,8 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
         [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")],
         [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"), InlineKeyboardButton("🔄", callback_data="refresh_ui")]
     ]
-    await send_ui(update, context, header, buttons, is_new_message)
+    
+    return await send_ui(update, context, header, buttons, is_new_message)
 
 async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
