@@ -453,27 +453,91 @@ async def not_ready(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
 async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
-    
+
     uid = query.from_user.id
     mint = context.user_data.get("mint")
-    side = context.user_data.get("side")
-    amount_str = context.user_data.get("selected_amt", "$5")
-    slip = context.user_data.get("slip", 1.0)
-    
+    side = context.user_data.get("side", "buy")
+    amount_str = str(context.user_data.get("selected_amt", "$5")).strip()
+    slip = float(context.user_data.get("slip", 1.0))
+
     if not mint:
-        await query.edit_message_text("❌ Error: Missing token. Please start over.")
+        await query.edit_message_text(
+            "❌ Missing token address. Please start again."
+        )
         return ConversationHandler.END
-        
-    await query.edit_message_text(f"⏳ **Processing {side.upper()}...**\n\nPlease wait...", parse_mode=ParseMode.MARKDOWN)
+
+    if side not in ("buy", "sell"):
+        await query.edit_message_text("❌ Invalid trade side.")
+        return ConversationHandler.END
+
+    await query.edit_message_text(
+        f"⏳ Processing {side.upper()}...\n\nPlease wait."
+    )
 
     try:
         if side == "buy":
-            amount_usdc = float(amount_str.replace("$", ""))
+            amount_text = amount_str.replace("$", "").strip()
+            amount_usdc = float(amount_text)
+
+            if amount_usdc <= 0:
+                raise ValueError("Buy amount must be greater than zero.")
+
             res = await buy_with_usdc(uid, mint, amount_usdc)
-            if res.get("success"):
-                first_trade = not await has_traded_before(uid)
-                fee, _ = await record_trade(uid, res["signature"], amount_usdc, is_first_trade=first_trade)
-                await record_buy(uid, mint, mint[:6], 1000000, 1.0, amount_usdc, amount_usdc)
-                await log_trade(user_id=uid, trade_id=res["signature"], side="buy", token_mint=mint, token_symbol=mint[:6], amount_raw=1000000, amount_ui=1.0, price_usd=amount_usdc, total_usdc=amount_usdc, fee_usdc=fee, slippage_bps=int(slip*100), tx_signature=res["signature"])
+
         else:
-            token_balance = await get
+            if not amount_str.endswith("%"):
+                raise ValueError("Select a valid Sell percentage.")
+
+            sell_pct = float(amount_str.replace("%", "").strip())
+
+            if not 0 < sell_pct <= 100:
+                raise ValueError("Sell percentage must be between 1% and 100%.")
+
+            token_balance = await get_token_balance(uid, mint)
+
+            if not token_balance or token_balance <= 0:
+                await query.edit_message_text(
+                    "❌ No token balance available in your wallet."
+                )
+                return ConversationHandler.END
+
+            amount_tokens = int(token_balance * sell_pct / 100)
+
+            if amount_tokens <= 0:
+                raise ValueError("Sell amount is too small.")
+
+            res = await sell_to_usdc(uid, mint, amount_tokens)
+
+        if not isinstance(res, dict) or not res.get("success"):
+            error = res.get("error", "Trade failed.") if isinstance(res, dict) else "Invalid trade response."
+            await query.edit_message_text(
+                f"❌ {side.upper()} FAILED\n\n{error}"
+            )
+            return ConversationHandler.END
+
+        signature = res.get("signature", "Not provided")
+
+        await query.edit_message_text(
+            f"✅ {side.upper()} REQUEST SUBMITTED\n\n"
+            f"Token: `{mint}`\n"
+            f"Transaction: `{signature}`\n\n"
+            f"Check transaction confirmation before assuming the trade is complete.",
+            parse_mode=ParseMode.MARKDOWN
+        )
+
+        return ConversationHandler.END
+
+    except ValueError as e:
+        await query.edit_message_text(f"❌ Invalid amount: {e}")
+        return ConversationHandler.END
+
+    except Exception:
+        import logging
+        logging.exception("FlashBot trade execution error")
+
+        await query.edit_message_text(
+            "❌ Trade could not be completed.\n"
+            "Please check your wallet balance and try again."
+        )
+        return ConversationHandler.END
+            
