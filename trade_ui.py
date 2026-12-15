@@ -11,6 +11,31 @@ from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
 
+async def send_ui(update, context, text, buttons, is_new_message):
+    markup = InlineKeyboardMarkup(buttons)
+
+    try:
+        query = update.callback_query
+
+        if is_new_message or not query:
+            message = update.effective_message
+            return await message.reply_text(
+                text,
+                reply_markup=markup,
+                parse_mode=ParseMode.MARKDOWN
+            )
+
+        return await query.edit_message_text(
+            text,
+            reply_markup=markup,
+            parse_mode=ParseMode.MARKDOWN
+        )
+
+    except Exception:
+        import logging
+        logging.exception("send_ui error")
+        raise
+        
 def is_valid_pct(text):
     return bool(re.match(r'^[+-]?\d+(\.\d+)?%?$', text.strip()))
 
