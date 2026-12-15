@@ -563,3 +563,25 @@ async def toggle_mcap_price(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     )
 
     return await refresh_ui(update, context)
+
+async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    mint = context.user_data.get("mint")
+
+    if not mint:
+        await query.edit_message_text("❌ No token selected.")
+        return ConversationHandler.END
+
+    await query.edit_message_text(
+        f"📊 Chart\n\n"
+        f"Token: `{mint}`\n\n"
+        f"Chart is not available yet.",
+        parse_mode=ParseMode.MARKDOWN,
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("🔙 Back", callback_data="refresh_ui")]
+        ])
+    )
+
+    return ConversationHandler.END
