@@ -167,21 +167,14 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
                 [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")], 
                 amts
             ]
+        
         else:
-            header += f"**Sell Amount** (Selected: {selected})"
-            pcts = [
-                InlineKeyboardButton(f"{'✅' if selected == '25%' else ''} 25%", callback_data="val_25%"), 
-                InlineKeyboardButton(f"{'✅' if selected == '50%' else ''} 50%", callback_data="val_50%"), 
-                InlineKeyboardButton(f"{'✅' if selected == '75%' else ''} 75%", callback_data="val_75%"), 
-                InlineKeyboardButton(f"{'✅' if selected == '100%' else ''} 100%", callback_data="val_100%"), 
-                InlineKeyboardButton("✏️", callback_data="custom_input_amt")
-            ]
+            header += "**Sell Order**"
             buttons = [
                 [InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
-                [InlineKeyboardButton("Buy", callback_data="side_buy"), InlineKeyboardButton("🔴 Sell", callback_data="side_sell")], 
-                pcts
+                [InlineKeyboardButton("Buy", callback_data="side_buy"), InlineKeyboardButton("🔴 Sell", callback_data="side_sell")]
             ]
-
+            
         tp_buttons = await generate_tp_buttons(context)
         buttons.extend(tp_buttons)
 
