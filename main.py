@@ -71,16 +71,41 @@ from settings_handlers import (
 
 # Trade UI - UPDATED IMPORTS
 from trade_ui import (
-    trade_menu, back_to_trade, receive_token_address,
-    refresh_ui, toggle_side, toggle_mcap_price,
-    show_market_ui, show_limit_ui, show_chart,
-    switch_mode, select_amount,
-    custom_amount_start, custom_amount_save,
-    confirm_trade, not_ready, adjust_slippage,
-    noop_handler, 
-    edit_tp_start, edit_tp_price_save, edit_tp_token_save,
-    edit_sl_start, edit_sl_price_save, edit_sl_token_save,
-    add_tp_start, remove_tp_callback, edit_tp_callback,
+    trade_menu,
+    back_to_trade,
+    receive_token_address,
+    refresh_ui,
+    toggle_side,
+    toggle_mcap_price,
+    show_market_ui,
+    show_limit_ui,
+    show_chart,
+    switch_mode,
+    select_amount,
+    custom_amount_start,
+    custom_amount_save,
+    confirm_trade,
+    not_ready,
+    adjust_slippage,
+    noop_handler,
+
+    # TP Handlers
+    edit_tp_start,
+    edit_tp_token_start,
+    edit_tp_price_save,
+    edit_tp_token_save,
+
+    # SL Handlers
+    edit_sl_start,
+    edit_sl_token_start,
+    edit_sl_price_save,
+    edit_sl_token_save,
+
+    # Add / Remove TP
+    add_tp_start,
+    remove_tp_callback,
+    edit_tp_callback,
+
     cancel_conv,
 )
 
