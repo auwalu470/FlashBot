@@ -204,8 +204,9 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
             [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Confirm", callback_data="confirm_market")]
         ]
         
-          await send_ui(update, context, header, buttons, is_new_message)
-          return "AWAIT_TOKEN"
+        await send_ui(update, context, header, buttons, is_new_message)
+        
+        return "AWAIT_TOKEN"
 
     except Exception as e:
         await update.effective_message.reply_text(
@@ -248,7 +249,6 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
             InlineKeyboardButton(f"{sl_token_pct}", callback_data="edit_sl_token")
         ]
         buttons.append(sl_row)
-        
         row_add = []
         if len(tps) < 3:
             row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
