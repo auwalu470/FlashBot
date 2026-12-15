@@ -204,7 +204,8 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
             [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Confirm", callback_data="confirm_market")]
         ]
         
-        return await send_ui(update, context, header, buttons, is_new_message)
+        await send_ui(update, context, header, buttons, is_new_message)
+return "AWAIT_TOKEN"
         
     except Exception as e:
         await update.effective_message.reply_text(f"❌ Error: `{e}`", parse_mode=ParseMode.MARKDOWN)
@@ -258,7 +259,8 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
             [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"), InlineKeyboardButton("🔄", callback_data="refresh_ui")]
         ]
         
-        return await send_ui(update, context, header, buttons, is_new_message)
+        await send_ui(update, context, header, buttons, is_new_message)
+return "AWAIT_TOKEN"
 
     except Exception as e:
         await update.effective_message.reply_text(f"❌ Error: `{e}`", parse_mode=ParseMode.MARKDOWN)
