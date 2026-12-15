@@ -323,6 +323,25 @@ async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     )
     return "AWAIT_TP_TOKEN"
 
+async def edit_tp_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    idx = int(query.data.replace("edit_tp_token_", ""))
+    tps = context.user_data.get("tps", [])
+
+    if idx < 0 or idx >= len(tps):
+        await query.message.reply_text("❌ Invalid TP selection.")
+        return "AWAIT_TOKEN"
+
+    context.user_data["editing_tp_index"] = idx
+    context.user_data["temp_tp_price"] = tps[idx]["pct"]
+
+    await query.message.reply_text(
+        f"🎯 Set Token % for TP{idx + 1} (e.g., 50%):"
+    )
+    return "AWAIT_TP_TOKEN"
+
 async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "token")
     if not val:
