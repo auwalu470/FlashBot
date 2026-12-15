@@ -379,13 +379,62 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     return await refresh_ui(update, context, is_new_message=True)
 
 # --- SL LOGIC ---
+async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    try:
+        await query.message.delete()
+    except Exception:
+        pass
+
+    await context.bot.send_message(
+        chat_id=query.message.chat_id,
+        text="🛑 **Set Price % for SL** (e.g., `-30%`):\n\n/cancel to abort."
+    )
+    return "AWAIT_SL_PRICE"
+
+
+async def edit_sl_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    context.user_data["temp_sl_price"] = context.user_data.get("sl", "Not Set")
+
+    await query.message.reply_text(
+        "🛑 Set Token % for SL (e.g., 100%):\n\n/cancel to abort."
+    )
+    return "AWAIT_SL_TOKEN"
+
+async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    val = format_pct(update.message.text, "sl")
+
+    if not val:
+        await update.message.reply_text("❌ Invalid format. Use e.g., -30%.")
+        return "AWAIT_SL_PRICE"
+
+    context.user_data["temp_sl_price"] = val
+
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
+
+    await context.bot.send_message(
+        chat_id=update.message.chat_id,
+        text="🛑 **Set Token % for SL** (e.g., `100%`):\n\n/cancel to abort."
+    )
+    return "AWAIT_SL_TOKEN"
+
+
 async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "token")
+
     if not val:
         await update.message.reply_text("❌ Invalid format. Use e.g., 100%.")
         return "AWAIT_SL_TOKEN"
 
-    sl_token_val = float(val.replace('%', ''))
+    sl_token_val = float(val.replace("%", ""))
 
     if sl_token_val > 100:
         await update.message.reply_text(
