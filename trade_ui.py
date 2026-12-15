@@ -629,6 +629,7 @@ async def toggle_mcap_price(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     )
 
     return await refresh_ui(update, context)
+
 async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -636,17 +637,23 @@ async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     mint = context.user_data.get("mint")
 
     if not mint:
-        await query.edit_message_text("❌ No token selected.")
-        return ConversationHandler.END
+        await query.answer("❌ No token selected.", show_alert=True)
+        return "AWAIT_TOKEN"
+
+    chart_url = f"https://dexscreener.com/solana/{mint}"
+
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("📊 Open Live Chart", url=chart_url)],
+        [InlineKeyboardButton("🔙 Back", callback_data="refresh_ui")]
+    ])
 
     await query.edit_message_text(
-        f"📊 Chart\n\n"
+        f"📊 **Token Chart**\n\n"
         f"Token: `{mint}`\n\n"
-        f"Chart is not available yet.",
+        f"Open the live chart below.",
         parse_mode=ParseMode.MARKDOWN,
-        reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("🔙 Back", callback_data="refresh_ui")]
-        ])
+        reply_markup=keyboard
     )
 
-    return ConversationHandler.END
+    return "AWAIT_TOKEN"
+    
