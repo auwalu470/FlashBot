@@ -64,56 +64,105 @@ def format_pct(text, mode="token"):
         return f"{abs(val):g}%"
 
 # ================= 1. MAIN TRADE MENU =================
+
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     if query:
         await query.answer()
-    
+
     context.user_data.clear()
     context.user_data["trade_mode"] = "market"
     context.user_data["side"] = "buy"
     context.user_data["toggle"] = "mcap"
     context.user_data["selected_amt"] = "$5"
     context.user_data["slip"] = 1.0
-    context.user_data["tps"] = [{"pct": "Not Set", "token": "00%"}]
+    context.user_data["tps"] = []
     context.user_data["sl"] = "Not Set"
     context.user_data["sl_token_pct"] = "00%"
 
     text = "Please Send the **Token Mint Address** you want to trade:"
-    keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
-    
-    if query:
-        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
-    else:
-        await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
-    return "AWAIT_TOKEN"
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("⬅️ Back", callback_data="back")]
+    ])
 
+    if query:
+        message = await query.edit_message_text(
+            text,
+            reply_markup=keyboard,
+            parse_mode=ParseMode.MARKDOWN
+        )
+    else:
+        message = await update.effective_message.reply_text(
+            text,
+            reply_markup=keyboard,
+            parse_mode=ParseMode.MARKDOWN
+        )
+
+    context.user_data["trade_prompt_id"] = message.message_id
+    context.user_data["trade_chat_id"] = message.chat_id
+
+    return "AWAIT_TOKEN"
+       
 async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     return await trade_menu(update, context)
+
 
 async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     try:
         mint = update.message.text.strip()
+
+        # Validate token address first
         if len(mint) < 32:
-            await update.message.reply_text("❌ Invalid Token Address. Try again:")
+            await update.message.reply_text(
+                "❌ Invalid Token Address. Try again:"
+            )
             return "AWAIT_TOKEN"
-        
+
+        # Delete the token address prompt
+        prompt_id = context.user_data.get("trade_prompt_id")
+        chat_id = context.user_data.get("trade_chat_id")
+
+        if prompt_id and chat_id:
+            try:
+                await context.bot.delete_message(
+                    chat_id=chat_id,
+                    message_id=prompt_id
+                )
+            except Exception:
+                pass
+
+        context.user_data.pop("trade_prompt_id", None)
+        context.user_data.pop("trade_chat_id", None)
+
+        # Delete user's token address message
         try:
             await update.message.delete()
         except Exception:
             pass
-        
+
+        # Save token mint
         context.user_data["mint"] = mint
-        
+
+        # Fetch token data
         token_data = await get_token_data(mint)
+
         context.user_data["mcap"] = token_data.get("mcap", 0)
         context.user_data["price"] = token_data.get("price", 0)
-        context.user_data["symbol"] = token_data.get("symbol", mint[:4].upper())
-        
-        return await refresh_ui(update, context, is_new_message=False)
-        
+        context.user_data["symbol"] = token_data.get(
+            "symbol", mint[:4].upper()
+        )
+
+        return await refresh_ui(
+            update,
+            context,
+            is_new_message=False
+        )
+
     except Exception as e:
-        await update.message.reply_text(f"❌ Error processing token: `{e}`\n\nPlease try again.", parse_mode=ParseMode.MARKDOWN)
+        await update.message.reply_text(
+            f"❌ Error processing token: `{e}`\n\nPlease try again.",
+            parse_mode=ParseMode.MARKDOWN
+        )
         return "AWAIT_TOKEN"
 
 async def refresh_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
