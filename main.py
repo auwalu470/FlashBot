@@ -139,10 +139,25 @@ def run_health_server():
     server.serve_forever()
 
 
+
 async def back_to_menu(update, context):
     query = update.callback_query
     await query.answer()
-    await query.message.reply_text("Menu:", reply_markup=get_main_menu_keyboard())
+
+    try:
+        await query.edit_message_text(
+            "🏠 **FlashBot Main Menu**",
+            reply_markup=get_main_menu_keyboard(),
+            parse_mode="Markdown"
+        )
+    except Exception:
+        await query.message.reply_text(
+            "🏠 FlashBot Main Menu",
+            reply_markup=get_main_menu_keyboard()
+        )
+
+    return ConversationHandler.END
+    
 
 
 async def post_init(app):
@@ -225,6 +240,7 @@ def main():
         entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
         states={
             "AWAIT_TOKEN": [
+                CallbackQueryHandler(back_to_menu, pattern="^back$"),
                 CallbackQueryHandler(remove_tp_callback, pattern="^remove_tp$"),
                 CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
                 CallbackQueryHandler(edit_tp_token_start, pattern=r"^edit_tp_token_\d+$"),
