@@ -552,4 +552,14 @@ async def toggle_side(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
 
     context.user_data["side"] = side
     return await refresh_ui(update, context)
-    
+
+async def toggle_mcap_price(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    current = context.user_data.get("display_mode", "mcap")
+    context.user_data["display_mode"] = (
+        "price" if current == "mcap" else "mcap"
+    )
+
+    return await refresh_ui(update, context)
