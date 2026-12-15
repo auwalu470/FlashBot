@@ -369,6 +369,16 @@ async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         text="🛑 **Set Price % for SL** (e.g., `-30%`):\n\n/cancel to abort."
     )
     return "AWAIT_SL_PRICE"
+async def edit_sl_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    await query.message.reply_text(
+        "🛑 Set Token % for SL (e.g., 100%):\n\n/cancel to abort."
+    )
+
+    return "AWAIT_SL_TOKEN"
+
 
 async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "sl")
