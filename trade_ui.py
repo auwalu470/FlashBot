@@ -11,21 +11,30 @@ from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
 
-async def send_ui(update, context, text, buttons, is_new_message):
+
+async def send_ui(update, context, text, buttons, is_new_message=False):
     markup = InlineKeyboardMarkup(buttons)
 
     try:
         query = update.callback_query
 
-        if is_new_message or not query:
-            message = update.effective_message
-            return await message.reply_text(
-                text,
-                reply_markup=markup,
-                parse_mode=ParseMode.MARKDOWN
-            )
+        # Idan callback ne, sabunta tsohon menu
+        if query:
+            try:
+                await query.edit_message_text(
+                    text,
+                    reply_markup=markup,
+                    parse_mode=ParseMode.MARKDOWN
+                )
+                return "AWAIT_TOKEN"
+            except Exception as e:
+                if "Message is not modified" in str(e):
+                    return "AWAIT_TOKEN"
+                raise
 
-        return await query.edit_message_text(
+        # Idan sabon menu ne, aika shi
+        message = update.effective_message
+        return await message.reply_text(
             text,
             reply_markup=markup,
             parse_mode=ParseMode.MARKDOWN
@@ -101,7 +110,7 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
         context.user_data["price"] = token_data.get("price", 0)
         context.user_data["symbol"] = token_data.get("symbol", mint[:4].upper())
         
-        return await refresh_ui(update, context, is_new_message=True)
+        return await refresh_ui(update, context, is_new_message=False)
         
     except Exception as e:
         await update.message.reply_text(f"❌ Error processing token: `{e}`\n\nPlease try again.", parse_mode=ParseMode.MARKDOWN)
