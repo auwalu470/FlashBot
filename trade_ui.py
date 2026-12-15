@@ -582,13 +582,12 @@ async def toggle_mcap_price(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     query = update.callback_query
     await query.answer()
 
-    current = context.user_data.get("display_mode", "mcap")
-    context.user_data["display_mode"] = (
+    current = context.user_data.get("toggle", "mcap")
+    context.user_data["toggle"] = (
         "price" if current == "mcap" else "mcap"
     )
 
     return await refresh_ui(update, context)
-
 async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
