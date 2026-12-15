@@ -541,3 +541,15 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         )
         return ConversationHandler.END
             
+async def toggle_side(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    side = query.data.replace("side_", "")
+
+    if side not in ("buy", "sell"):
+        return await refresh_ui(update, context)
+
+    context.user_data["side"] = side
+    return await refresh_ui(update, context)
+    
