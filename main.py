@@ -212,7 +212,9 @@ def main():
                 CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
                 CallbackQueryHandler(noop_handler, pattern="^noop$"),
                 CallbackQueryHandler(edit_tp_start, pattern=r"^edit_tp_\d+$"),   # <-- An saka r a nan
-                CallbackQueryHandler(edit_sl_start, pattern="^edit_sl$"),       # <-- NEW
+                CallbackQueryHandler(edit_sl_token_start, pattern="^edit_sl_token$"),
+                CallbackQueryHandler(edit_sl_start, pattern="^edit_sl$"),
+                CallbackQueryHandler(edit_sl_token_start, pattern="^edit_sl_token$"),
                 CallbackQueryHandler(add_tp_start, pattern="^add_tp$"),
                 CallbackQueryHandler(not_ready, pattern="^(set_entry|set_expiry)$"),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
