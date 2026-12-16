@@ -1,32 +1,36 @@
-import aiohttp
 
 async def get_token_data(mint: str) -> dict:
-    default_data = {"price": 0.0, "mcap": 0.0, "symbol": mint[:4].upper()}
+    default_data = {
+        "price": 0.0,
+        "mcap": 0.0,
+        "symbol": mint[:4].upper(),
+        "name": "Unknown Token",
+        "image": None
+    }
+
     url = f"https://api.dexscreener.com/latest/dex/tokens/{mint}"
+
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(url, timeout=5) as response:
                 if response.status == 200:
                     data = await response.json()
+
                     if data.get("pairs"):
                         pair = data["pairs"][0]
-                        price = float(pair.get("priceUsd", 0))
-                        mcap = float(pair.get("fdv", 0))
-                        symbol = pair.get("baseToken", {}).get("symbol", mint[:4].upper())
-                        return {"price": price, "mcap": mcap, "symbol": symbol}
-    except Exception as e:
-        print(f"Error fetching price: {e}")
-    return default_data
+                        token = pair.get("baseToken", {})
+                        info = pair.get("info", {})
 
-def get_token_price(mint: str) -> float | None:
-    import requests
-    try:
-        url = f"https://api.dexscreener.com/latest/dex/tokens/{mint}"
-        res = requests.get(url, timeout=3)
-        if res.status_code == 200:
-            data = res.json()
-            if data.get("pairs"):
-                return float(data["pairs"][0].get("priceUsd", 0))
-    except Exception:
-        pass
-    return None
+                        return {
+                            "price": float(pair.get("priceUsd") or 0),
+                            "mcap": float(pair.get("marketCap") or pair.get("fdv") or 0),
+                            "symbol": token.get("symbol") or mint[:4].upper(),
+                            "name": token.get("name") or "Unknown Token",
+                            "image": info.get("imageUrl")
+                        }
+
+    except Exception as e:
+        print(f"Error fetching token data: {e}")
+
+    return default_data
+    
