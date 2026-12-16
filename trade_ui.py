@@ -443,7 +443,6 @@ async def edit_tp_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 # ---------- TP SAVE ----------
-
 async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "tp")
 
@@ -456,7 +455,6 @@ async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return "AWAIT_TP_PRICE"
 
     context.user_data["temp_tp_price"] = val
-
     return "AWAIT_TP_TOKEN"
 
 
@@ -475,16 +473,18 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     idx = context.user_data.get("editing_tp_index")
     tps = context.user_data.get("tps", [])
 
-    if idx is None or idx >= len(tps):
+    if idx is None or idx < 0 or idx >= len(tps):
         return "AWAIT_TOKEN"
 
     current_total = 0
 
     for i, tp in enumerate(tps):
-        if i != idx and tp.get("token", "00%") != "00%":
-            current_total += float(tp["token"].replace("%", ""))
+        if i != idx:
+            token = tp.get("token", "00%")
+            if token != "00%":
+                current_total += float(token.replace("%", ""))
 
-    if new_token_val <= 0 or current_total + new_token_val > 100:
+    if current_total + new_token_val > 100:
         return "AWAIT_TP_TOKEN"
 
     tps[idx] = {
@@ -494,12 +494,11 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     context.user_data["tps"] = tps
     context.user_data.pop("temp_tp_price", None)
+    context.user_data.pop("editing_tp_index", None)
 
     return await refresh_ui(update, context)
 
-
-# ---------- SL START ----------
-
+    # ---------- SL START ----------
 async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -534,7 +533,6 @@ async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return "AWAIT_SL_PRICE"
 
     context.user_data["temp_sl_price"] = val
-
     return "AWAIT_SL_TOKEN"
 
 
@@ -549,11 +547,6 @@ async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if not val:
         return "AWAIT_SL_TOKEN"
 
-    sl_token_val = float(val.replace("%", ""))
-
-    if sl_token_val <= 0 or sl_token_val > 100:
-        return "AWAIT_SL_TOKEN"
-
     context.user_data["sl"] = context.user_data.get(
         "temp_sl_price", "Not Set"
     )
@@ -562,6 +555,7 @@ async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data.pop("temp_sl_price", None)
 
     return await refresh_ui(update, context)
+                              
     
 # --- ADD/REMOVE TP ---
 async def add_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -620,7 +614,6 @@ async def edit_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     query = update.callback_query
     await query.answer()
     return await refresh_ui(update, context)
-
 
 async def cancel_conv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     try:
