@@ -267,7 +267,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
                 InlineKeyboardButton(f"{'✅' if selected == '$10' else ''} $10", callback_data="val_$10"), 
                 InlineKeyboardButton(f"{'✅' if selected == '$15' else ''} $15", callback_data="val_$15"), 
                 InlineKeyboardButton(f"{'✅' if selected == '$20' else ''} $20", callback_data="val_$20"), 
-                InlineKeyboardButton("✏️", callback_data="custom_input_amt")
+                InlineKeyboardButton("$✏️", callback_data="custom_input_amt")
             ]
             buttons = [
                 [InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
