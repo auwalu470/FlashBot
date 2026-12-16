@@ -135,6 +135,7 @@ async def toggle_setting(update: Update, context: ContextTypes.DEFAULT_TYPE):
     key = query.data.replace("toggle_", "")
     if key == "pnl": key = "pnl_card"
     elif key == "chart": key = "chart_preview"
+    elif key == "token_preview": key = "token_preview"
     elif key == "liq": key = "liquidity_protection"
     elif key == "auto_slip": key = "auto_slippage"
     elif key == "daily_summary": key = "daily_summary"
