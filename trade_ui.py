@@ -376,7 +376,12 @@ async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data["selected_amt"] = f"${amount}"
     return await refresh_ui(update, context, is_new_message=True)
 
-# --- TP LOGIC ---
+
+# ==================================
+# TP & SL LOGIC - KEEP TRADE MENU VISIBLE
+# ==================================
+
+# ---------- TP START ----------
 
 async def edit_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
@@ -389,28 +394,12 @@ async def edit_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         return "AWAIT_TOKEN"
 
     context.user_data["editing_tp_index"] = idx
+    context.user_data["trade_message_id"] = query.message.message_id
+    context.user_data["trade_chat_id"] = query.message.chat_id
 
     return "AWAIT_TP_PRICE"
 
-async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    val = format_pct(update.message.text, "tp")
 
-    if not val:
-        try:
-            await update.message.delete()
-        except Exception:
-            pass
-        return "AWAIT_TP_PRICE"
-
-    context.user_data["temp_tp_price"] = val
-
-    try:
-        await update.message.delete()
-    except Exception:
-        pass
-
-    return "AWAIT_TP_TOKEN"
-            
 async def edit_tp_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -423,49 +412,69 @@ async def edit_tp_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     context.user_data["editing_tp_index"] = idx
     context.user_data["temp_tp_price"] = tps[idx]["pct"]
-
-    await query.edit_message_text(
-        f"🎯 **Set Token % for TP{idx+1}** (e.g., `50%`):\n\n"
-        "Send your percentage here.\n/cancel to abort.",
-        parse_mode=ParseMode.MARKDOWN
-    )
+    context.user_data["trade_message_id"] = query.message.message_id
+    context.user_data["trade_chat_id"] = query.message.chat_id
 
     return "AWAIT_TP_TOKEN"
-    
-async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    val = format_pct(update.message.text, "token")
-    if not val:
-        await update.message.reply_text("❌ Invalid format. Use e.g., 50%.")
-        return "AWAIT_TP_TOKEN"
-    
-    new_token_val = float(val.replace('%', ''))
-    idx = context.user_data["editing_tp_index"]
-    tps = context.user_data.get("tps", [])
-    
-    current_total = 0
-    for i, tp in enumerate(tps):
-        if i != idx and tp['token'] != '00%':
-            current_total += float(tp['token'].replace('%', ''))
-            
-    if current_total + new_token_val > 100:
-        remaining = 100 - current_total
-        await update.message.reply_text(f"❌ Total TP Token % cannot exceed 100%. You have only {remaining:g}% remaining.")
-        return "AWAIT_TP_TOKEN"
 
-    if idx < len(tps):
-        tps[idx] = {"pct": context.user_data["temp_tp_price"], "token": val}
-    context.user_data["tps"] = tps
-    
+
+# ---------- TP SAVE ----------
+
+async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    val = format_pct(update.message.text, "tp")
+
     try:
         await update.message.delete()
     except Exception:
         pass
-    
-    return await refresh_ui(update, context, is_new_message=True)
 
-# ==================================
-# SL HANDLERS - KEEP TRADE MENU VISIBLE
-# ==================================
+    if not val:
+        return "AWAIT_TP_PRICE"
+
+    context.user_data["temp_tp_price"] = val
+
+    return "AWAIT_TP_TOKEN"
+
+
+async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    val = format_pct(update.message.text, "token")
+
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
+
+    if not val:
+        return "AWAIT_TP_TOKEN"
+
+    new_token_val = float(val.replace("%", ""))
+    idx = context.user_data.get("editing_tp_index")
+    tps = context.user_data.get("tps", [])
+
+    if idx is None or idx >= len(tps):
+        return "AWAIT_TOKEN"
+
+    current_total = 0
+
+    for i, tp in enumerate(tps):
+        if i != idx and tp.get("token", "00%") != "00%":
+            current_total += float(tp["token"].replace("%", ""))
+
+    if new_token_val <= 0 or current_total + new_token_val > 100:
+        return "AWAIT_TP_TOKEN"
+
+    tps[idx] = {
+        "pct": context.user_data["temp_tp_price"],
+        "token": val
+    }
+
+    context.user_data["tps"] = tps
+    context.user_data.pop("temp_tp_price", None)
+
+    return await refresh_ui(update, context)
+
+
+# ---------- SL START ----------
 
 async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
@@ -486,6 +495,8 @@ async def edit_sl_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     return "AWAIT_SL_TOKEN"
 
+
+# ---------- SL SAVE ----------
 
 async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "sl")
@@ -528,7 +539,6 @@ async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     return await refresh_ui(update, context)
     
-
 # --- ADD/REMOVE TP ---
 async def add_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
