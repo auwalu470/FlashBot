@@ -256,6 +256,7 @@ def main():
                 CallbackQueryHandler(show_chart, pattern="^chart$"),
                 CallbackQueryHandler(edit_tp_start, pattern=r"^edit_tp_\d+$"),   # <-- An saka r a na
                 CallbackQueryHandler(edit_sl_start, pattern="^edit_sl$"),
+                CallbackQueryHandler(edit_sl_token_start, pattern="^edit_sl_token$"),
                 CallbackQueryHandler(add_tp_start, pattern="^add_tp$"),
                 CallbackQueryHandler(not_ready, pattern="^(set_entry|set_expiry)$"),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
