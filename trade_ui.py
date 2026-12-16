@@ -190,15 +190,28 @@ async def switch_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
     return await refresh_ui(update, context)
 
 # ================= 2. UI GENERATOR =================
+
 async def generate_tp_buttons(context):
     tps = context.user_data.get("tps", [])
     buttons = []
+
     for i, tp in enumerate(tps):
+        pct = tp.get("pct", "Not Set")
+        token = tp.get("token", "00%")
+
         buttons.append([
-            InlineKeyboardButton(f"🎯 TP{i+1}: {tp['pct']}", callback_data=f"edit_tp_{i}"),
-            InlineKeyboardButton(f"{tp['token']}", callback_data=f"edit_tp_token_{i}")
+            InlineKeyboardButton(
+                f"🎯 TP{i+1}: {pct}",
+                callback_data=f"edit_tp_{i}"
+            ),
+            InlineKeyboardButton(
+                token,
+                callback_data=f"edit_tp_token_{i}"
+            )
         ])
+
     return buttons
+    
 
 async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     try:
@@ -209,7 +222,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         slip = context.user_data.get("slip", 1.0)
         sl = context.user_data.get("sl", "Not Set")
         sl_token_pct = context.user_data.get("sl_token_pct", "00%")
-        tps = context.user_data.get("tps", [])
+        tps = context.user_data.setdefault("tps", [{"price": "Not Set", "token": "00%"}])
         
         mcap = context.user_data.get("mcap", 0)
         price = context.user_data.get("price", 0)
