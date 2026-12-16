@@ -52,8 +52,9 @@ async def send_ui(update, context, text, buttons, is_new_message=False):
                 if "Message is not modified" in str(e):
                     return "AWAIT_TOKEN"
 
-        # If no previous Trading UI exists, send a new one
-        message = await update.effective_message.reply_text(
+         
+        # If no previous Trading UI exists
+        message = await update.effective_chat.send_message(
             text,
             reply_markup=markup,
             parse_mode=ParseMode.MARKDOWN
@@ -68,9 +69,8 @@ async def send_ui(update, context, text, buttons, is_new_message=False):
         import logging
         logging.exception("send_ui error")
         raise
-                    
-
-# ================= 1. MAIN TRADE MENU =================
+        
+#=========== 1. MAIN TRADE MENU =================
 
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
@@ -106,7 +106,9 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
         )
 
     context.user_data["trade_prompt_id"] = message.message_id
-    context.user_data["trade_chat_id"] = message.chat_id
+context.user_data["trade_chat_id"] = message.chat_id
+
+context.user_data["trade_message_id"] = None
 
     return "AWAIT_TOKEN"
        
@@ -465,12 +467,13 @@ async def edit_sl_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE
     return "AWAIT_SL_TOKEN"
     
 
-
 async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "sl")
 
     if not val:
-        await update.message.reply_text("❌ Invalid format. Use e.g., -30%.")
+        await update.message.reply_text(
+            "❌ Invalid format. Use e.g., -30%."
+        )
         return "AWAIT_SL_PRICE"
 
     context.user_data["temp_sl_price"] = val
@@ -480,11 +483,16 @@ async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     except Exception:
         pass
 
-    await context.bot.send_message(
-        chat_id=update.message.chat_id,
-        text="🛑 **Set Token % for SL** (e.g., `100%`):\n\n/cancel to abort.",
-        parse_mode=ParseMode.MARKDOWN
-    )
+    message_id = context.user_data.get("trade_message_id")
+    chat_id = context.user_data.get("trade_chat_id")
+
+    if message_id and chat_id:
+        await context.bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=message_id,
+            text="🛑 **Set Token % for SL** (e.g., `100%`):\n\n/cancel to abort.",
+            parse_mode=ParseMode.MARKDOWN
+        )
 
     return "AWAIT_SL_TOKEN"
     
