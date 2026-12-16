@@ -12,13 +12,14 @@ async def send_settings_menu(update: Update, context: ContextTypes.DEFAULT_TYPE,
     s = await get_settings(uid)
     
     text = "⚙️ **Settings**\n\nSelect a category to manage:"
-    keyboard = [
-        [InlineKeyboardButton("⚖️ Trading Fees", callback_data="set_fees"), InlineKeyboardButton("🔢 Amounts Settings", callback_data="set_amounts")],
-        [InlineKeyboardButton("💳 Wallet Settings", callback_data="wallet_menu")],
-        [InlineKeyboardButton(f"🖼️ PnL Card: {'ON' if s.pnl_card else 'OFF'}", callback_data="toggle_pnl"), InlineKeyboardButton(f"📊 Chart Preview: {'ON' if s.chart_preview else 'OFF'}", callback_data="toggle_chart")],
-        [InlineKeyboardButton(f"☀️ Daily Summary: {'ON' if s.daily_summary else 'OFF'}", callback_data="toggle_daily_summary"), InlineKeyboardButton(f"💦 Liq. Protection: {'ON' if s.liquidity_protection else 'OFF'}", callback_data="toggle_liq")],
-        [InlineKeyboardButton("⬅️ Back", callback_data="back")]
-    ]
+keyboard = [
+    [InlineKeyboardButton("⚖️ Trading Fees", callback_data="set_fees"), InlineKeyboardButton("🔢 Amounts Settings", callback_data="set_amounts")],
+    [InlineKeyboardButton("💳 Wallet Settings", callback_data="wallet_menu")],
+    [InlineKeyboardButton(f"🖼️ PnL Card: {'ON' if s.pnl_card else 'OFF'}", callback_data="toggle_pnl"), InlineKeyboardButton(f"📊 Chart Preview: {'ON' if s.chart_preview else 'OFF'}", callback_data="toggle_chart")],
+    [InlineKeyboardButton(f"🪙 Token Preview: {'ON' if s.token_preview else 'OFF'}", callback_data="toggle_token_preview")],
+    [InlineKeyboardButton(f"☀️ Daily Summary: {'ON' if s.daily_summary else 'OFF'}", callback_data="toggle_daily_summary"), InlineKeyboardButton(f"💦 Liq. Protection: {'ON' if s.liquidity_protection else 'OFF'}", callback_data="toggle_liq")],
+    [InlineKeyboardButton("⬅️ Back", callback_data="back")]
+]
     if query and not is_new_message:
         await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.MARKDOWN)
     else:
