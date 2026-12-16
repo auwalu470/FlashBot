@@ -232,34 +232,34 @@ def main():
         allow_reentry=True,
     )
     app.add_handler(fund_conv)
-
+        
     def trade_menu_handlers():
-    return [
-        CallbackQueryHandler(back_to_menu, pattern="^back$"),
-        CallbackQueryHandler(remove_tp_callback, pattern="^remove_tp$"),
-        CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
-        CallbackQueryHandler(edit_tp_token_start, pattern=r"^edit_tp_token_\d+$"),
-        CallbackQueryHandler(toggle_side, pattern="^side_"),
-        CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
-        CallbackQueryHandler(refresh_ui, pattern="^refresh_ui$"),
-        CallbackQueryHandler(switch_mode, pattern="^switch_mode_"),
-        CallbackQueryHandler(select_amount, pattern="^val_"),
-        CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"),
-        CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
-        CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
-        CallbackQueryHandler(noop_handler, pattern="^noop$"),
-        CallbackQueryHandler(show_chart, pattern="^chart$"),
-        CallbackQueryHandler(edit_tp_start, pattern=r"^edit_tp_\d+$"),
-        CallbackQueryHandler(edit_sl_start, pattern="^edit_sl$"),
-        CallbackQueryHandler(edit_sl_token_start, pattern="^edit_sl_token$"),
-        CallbackQueryHandler(add_tp_start, pattern="^add_tp$"),
-        CallbackQueryHandler(not_ready, pattern="^(set_entry|set_expiry)$"),
-    ]
-    
+      return [
+            CallbackQueryHandler(back_to_menu, pattern="^back$"),
+            CallbackQueryHandler(remove_tp_callback, pattern="^remove_tp$"),
+            CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
+            CallbackQueryHandler(edit_tp_token_start, pattern=r"^edit_tp_token_\d+$"),
+            CallbackQueryHandler(toggle_side, pattern="^side_"),
+            CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
+            CallbackQueryHandler(refresh_ui, pattern="^refresh_ui$"),
+            CallbackQueryHandler(switch_mode, pattern="^switch_mode_"),
+            CallbackQueryHandler(select_amount, pattern="^val_"),
+            CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"),
+            CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
+            CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
+            CallbackQueryHandler(noop_handler, pattern="^noop$"),
+            CallbackQueryHandler(show_chart, pattern="^chart$"),
+            CallbackQueryHandler(edit_tp_start, pattern=r"^edit_tp_\d+$"),
+            CallbackQueryHandler(edit_sl_start, pattern="^edit_sl$"),
+            CallbackQueryHandler(edit_sl_token_start, pattern="^edit_sl_token$"),
+            CallbackQueryHandler(add_tp_start, pattern="^add_tp$"),
+            CallbackQueryHandler(not_ready, pattern="^(set_entry|set_expiry)$"),
+        ]
+
     # ==================================
-    # 3. TRADE CONVERSATION - UPDATED STATES
+    # 3. TRADE CONVERSATION
     # ==================================
-        trade_conv = ConversationHandler(
+    trade_conv = ConversationHandler(
         entry_points=[
             CallbackQueryHandler(trade_menu, pattern="^trade_menu$")
         ],
@@ -294,7 +294,7 @@ def main():
     )
 
     app.add_handler(trade_conv)
-
+      
     # ==================================
     # 4. SETTINGS CONVERSATION
     # ==================================
