@@ -72,6 +72,7 @@ async def send_ui(update, context, text, buttons, is_new_message=False):
         
 #=========== 1. MAIN TRADE MENU =================
 
+
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     if query:
@@ -106,12 +107,12 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
         )
 
     context.user_data["trade_prompt_id"] = message.message_id
-context.user_data["trade_chat_id"] = message.chat_id
-
-context.user_data["trade_message_id"] = None
+    context.user_data["trade_chat_id"] = message.chat_id
+    context.user_data["trade_message_id"] = None
 
     return "AWAIT_TOKEN"
-       
+    
+           
 async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     return await trade_menu(update, context)
 
