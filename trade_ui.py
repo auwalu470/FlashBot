@@ -390,22 +390,16 @@ async def edit_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
 
     context.user_data["editing_tp_index"] = idx
 
-    await query.edit_message_text(
-        f"🎯 **Set Price % for TP{idx+1}** (e.g., `+30%`):\n\n"
-        "Send your percentage here.\n/cancel to abort.",
-        parse_mode=ParseMode.MARKDOWN
-    )
-
     return "AWAIT_TP_PRICE"
-    
 
 async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "tp")
 
     if not val:
-        await update.message.reply_text(
-            "❌ Invalid format. Use e.g., +30%."
-        )
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
         return "AWAIT_TP_PRICE"
 
     context.user_data["temp_tp_price"] = val
@@ -414,18 +408,6 @@ async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.delete()
     except Exception:
         pass
-
-    idx = context.user_data["editing_tp_index"]
-    message_id = context.user_data.get("trade_message_id")
-    chat_id = context.user_data.get("trade_chat_id")
-
-    if message_id and chat_id:
-        await context.bot.edit_message_text(
-            chat_id=chat_id,
-            message_id=message_id,
-            text=f"🎯 **Set Token % for TP{idx+1}** (e.g., `50%`):\n\nSend your percentage here.\n/cancel to abort.",
-            parse_mode=ParseMode.MARKDOWN
-        )
 
     return "AWAIT_TP_TOKEN"
             
