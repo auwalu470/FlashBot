@@ -84,7 +84,9 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["toggle"] = "mcap"
     context.user_data["selected_amt"] = "$5"
     context.user_data["slip"] = 1.0
-    context.user_data["tps"] = []
+    context.user_data["tps"] = [
+    {"pct": "Not Set", "token": "00%"}
+    ]
     context.user_data["sl"] = "Not Set"
     context.user_data["sl_token_pct"] = "00%"
 
@@ -222,7 +224,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         slip = context.user_data.get("slip", 1.0)
         sl = context.user_data.get("sl", "Not Set")
         sl_token_pct = context.user_data.get("sl_token_pct", "00%")
-        tps = context.user_data.setdefault("tps", [{"price": "Not Set", "token": "00%"}])
+        tps = context.user_data.setdefault("tps", [{"pct": "Not Set", "token": "00%"}])
         
         mcap = context.user_data.get("mcap", 0)
         price = context.user_data.get("price", 0)
@@ -270,7 +272,12 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
             row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
         if len(tps) > 1:
             row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
-        row_add.append(InlineKeyboardButton("📊 Chart", callback_data="chart"))
+        row_add.append(
+    InlineKeyboardButton(
+        "📊 Chart",
+        url=f"https://dexscreener.com/solana/{context.user_data.get('mint')}"
+    )
+        )
         buttons.append(row_add)
 
         buttons += [
@@ -328,8 +335,12 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
             row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
         if len(tps) > 1:
             row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
-        row_add.append(InlineKeyboardButton("📊 Chart", callback_data="chart"))
-        buttons.append(row_add)
+        row_add.append(
+    InlineKeyboardButton(
+        "📊 Chart",
+        url=f"https://dexscreener.com/solana/{context.user_data.get('mint')}"
+    )
+        )
 
         buttons += [
             [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")],
@@ -366,42 +377,58 @@ async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     return await refresh_ui(update, context, is_new_message=True)
 
 # --- TP LOGIC ---
+
 async def edit_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
+
     idx = int(query.data.replace("edit_tp_", ""))
+    tps = context.user_data.get("tps", [])
+
+    if idx < 0 or idx >= len(tps):
+        return "AWAIT_TOKEN"
+
     context.user_data["editing_tp_index"] = idx
-    
-    try:
-        await query.message.delete()
-    except Exception:
-        pass
-    
-    await context.bot.send_message(
-        chat_id=query.message.chat_id, 
-        text=f"🎯 **Set Price % for TP{idx+1}** (e.g., `+30%`):\n\n/cancel to abort."
+
+    await query.edit_message_text(
+        f"🎯 **Set Price % for TP{idx+1}** (e.g., `+30%`):\n\n"
+        "Send your percentage here.\n/cancel to abort.",
+        parse_mode=ParseMode.MARKDOWN
     )
+
     return "AWAIT_TP_PRICE"
+    
 
 async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "tp")
+
     if not val:
-        await update.message.reply_text("❌ Invalid format. Use e.g., +30%.")
+        await update.message.reply_text(
+            "❌ Invalid format. Use e.g., +30%."
+        )
         return "AWAIT_TP_PRICE"
-    
+
     context.user_data["temp_tp_price"] = val
+
     try:
         await update.message.delete()
     except Exception:
         pass
-    
-    idx = context.user_data["editing_tp_index"]
-    await context.bot.send_message(
-        chat_id=update.message.chat_id, 
-        text=f"🎯 **Set Token % for TP{idx+1}** (e.g., `50%`):\n\n/cancel to abort."
-    )
-    return "AWAIT_TP_TOKEN"
 
+    idx = context.user_data["editing_tp_index"]
+    message_id = context.user_data.get("trade_message_id")
+    chat_id = context.user_data.get("trade_chat_id")
+
+    if message_id and chat_id:
+        await context.bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=message_id,
+            text=f"🎯 **Set Token % for TP{idx+1}** (e.g., `50%`):\n\nSend your percentage here.\n/cancel to abort.",
+            parse_mode=ParseMode.MARKDOWN
+        )
+
+    return "AWAIT_TP_TOKEN"
+            
 async def edit_tp_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
@@ -410,17 +437,19 @@ async def edit_tp_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE
     tps = context.user_data.get("tps", [])
 
     if idx < 0 or idx >= len(tps):
-        await query.message.reply_text("❌ Invalid TP selection.")
         return "AWAIT_TOKEN"
 
     context.user_data["editing_tp_index"] = idx
     context.user_data["temp_tp_price"] = tps[idx]["pct"]
 
-    await query.message.reply_text(
-        f"🎯 Set Token % for TP{idx + 1} (e.g., 50%):"
+    await query.edit_message_text(
+        f"🎯 **Set Token % for TP{idx+1}** (e.g., `50%`):\n\n"
+        "Send your percentage here.\n/cancel to abort.",
+        parse_mode=ParseMode.MARKDOWN
     )
-    return "AWAIT_TP_TOKEN"
 
+    return "AWAIT_TP_TOKEN"
+    
 async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "token")
     if not val:
@@ -459,7 +488,8 @@ async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     await query.answer()
 
     await query.edit_message_text(
-        "🛑 **Set Price % for SL** (e.g., `-30%`):\n\n/cancel to abort."
+    "🛑 **Set Price % for SL** (e.g., `-30%`):\n\n/cancel to abort.",
+    parse_mode=ParseMode.MARKDOWN
     )
 
     return "AWAIT_SL_PRICE"
@@ -601,13 +631,19 @@ async def edit_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     await query.answer()
     return await refresh_ui(update, context)
 
+
 async def cancel_conv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     try:
-        await update.message.delete()
+        if update.message:
+            await update.message.delete()
     except Exception:
         pass
-    await update.message.reply_text("❌ Cancelled.")
-    return ConversationHandler.END
+
+    context.user_data.pop("temp_tp_price", None)
+    context.user_data.pop("temp_sl_price", None)
+
+    return await refresh_ui(update, context, is_new_message=True)
+    
 
 async def not_ready(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
@@ -729,29 +765,28 @@ async def toggle_mcap_price(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     return await refresh_ui(update, context)
 
 async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    query = update.callback_query
-    await query.answer()
+query = update.callback_query
+await query.answer()
 
-    mint = context.user_data.get("mint")
+mint = context.user_data.get("mint")  
 
-    if not mint:
-        await query.answer("❌ No token selected.", show_alert=True)
-        return "AWAIT_TOKEN"
+if not mint:  
+    await query.answer("❌ No token selected.", show_alert=True)  
+    return "AWAIT_TOKEN"  
 
-    chart_url = f"https://dexscreener.com/solana/{mint}"
+chart_url = f"https://dexscreener.com/solana/{mint}"  
 
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("📊 Open Live Chart", url=chart_url)],
-        [InlineKeyboardButton("🔙 Back", callback_data="refresh_ui")]
-    ])
+keyboard = InlineKeyboardMarkup([  
+    [InlineKeyboardButton("📊 Open Live Chart", url=chart_url)],  
+    [InlineKeyboardButton("🔙 Back", callback_data="refresh_ui")]  
+])  
 
-    await query.edit_message_text(
-        f"📊 **Token Chart**\n\n"
-        f"Token: `{mint}`\n\n"
-        f"Open the live chart below.",
-        parse_mode=ParseMode.MARKDOWN,
-        reply_markup=keyboard
-    )
+await query.edit_message_text(  
+    f"📊 **Token Chart**\n\n"  
+    f"Token: `{mint}`\n\n"  
+    f"Open the live chart below.",  
+    parse_mode=ParseMode.MARKDOWN,  
+    reply_markup=keyboard  
+)  
 
-    return "AWAIT_TOKEN"
-    
+return "AWAIT_TOKEN"
