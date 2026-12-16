@@ -233,39 +233,55 @@ def main():
     )
     app.add_handler(fund_conv)
 
+    def trade_menu_handlers():
+    return [
+        CallbackQueryHandler(back_to_menu, pattern="^back$"),
+        CallbackQueryHandler(remove_tp_callback, pattern="^remove_tp$"),
+        CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
+        CallbackQueryHandler(edit_tp_token_start, pattern=r"^edit_tp_token_\d+$"),
+        CallbackQueryHandler(toggle_side, pattern="^side_"),
+        CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
+        CallbackQueryHandler(refresh_ui, pattern="^refresh_ui$"),
+        CallbackQueryHandler(switch_mode, pattern="^switch_mode_"),
+        CallbackQueryHandler(select_amount, pattern="^val_"),
+        CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"),
+        CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
+        CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
+        CallbackQueryHandler(noop_handler, pattern="^noop$"),
+        CallbackQueryHandler(show_chart, pattern="^chart$"),
+        CallbackQueryHandler(edit_tp_start, pattern=r"^edit_tp_\d+$"),
+        CallbackQueryHandler(edit_sl_start, pattern="^edit_sl$"),
+        CallbackQueryHandler(edit_sl_token_start, pattern="^edit_sl_token$"),
+        CallbackQueryHandler(add_tp_start, pattern="^add_tp$"),
+        CallbackQueryHandler(not_ready, pattern="^(set_entry|set_expiry)$"),
+    ]
+    
     # ==================================
     # 3. TRADE CONVERSATION - UPDATED STATES
     # ==================================
-    trade_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(trade_menu, pattern="^trade_menu$")],
+        trade_conv = ConversationHandler(
+        entry_points=[
+            CallbackQueryHandler(trade_menu, pattern="^trade_menu$")
+        ],
         states={
-            "AWAIT_TOKEN": [
-                CallbackQueryHandler(back_to_menu, pattern="^back$"),
-                CallbackQueryHandler(remove_tp_callback, pattern="^remove_tp$"),
-                CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
-                CallbackQueryHandler(edit_tp_token_start, pattern=r"^edit_tp_token_\d+$"),
-                CallbackQueryHandler(toggle_side, pattern="^side_"),
-                CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
-                CallbackQueryHandler(refresh_ui, pattern="^refresh_ui$"),
-                CallbackQueryHandler(switch_mode, pattern="^switch_mode_"),
-                CallbackQueryHandler(select_amount, pattern="^val_"),
-                CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"),
-                CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
-                CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
-                CallbackQueryHandler(noop_handler, pattern="^noop$"),
-                CallbackQueryHandler(show_chart, pattern="^chart$"),
-                CallbackQueryHandler(edit_tp_start, pattern=r"^edit_tp_\d+$"),   # <-- An saka r a na
-                CallbackQueryHandler(edit_sl_start, pattern="^edit_sl$"),
-                CallbackQueryHandler(edit_sl_token_start, pattern="^edit_sl_token$"),
-                CallbackQueryHandler(add_tp_start, pattern="^add_tp$"),
-                CallbackQueryHandler(not_ready, pattern="^(set_entry|set_expiry)$"),
+            "AWAIT_TOKEN": trade_menu_handlers() + [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
             ],
-            "AWAIT_CUSTOM_AMT": [MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save)],
-            "AWAIT_TP_PRICE": [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_tp_price_save)],
-            "AWAIT_TP_TOKEN": [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_tp_token_save)],
-            "AWAIT_SL_PRICE": [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_sl_price_save)],
-            "AWAIT_SL_TOKEN": [MessageHandler(filters.TEXT & ~filters.COMMAND, edit_sl_token_save)],
+            "AWAIT_CUSTOM_AMT": [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save),
+            ],
+            "AWAIT_TP_PRICE": trade_menu_handlers() + [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, edit_tp_price_save),
+            ],
+            "AWAIT_TP_TOKEN": trade_menu_handlers() + [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, edit_tp_token_save),
+            ],
+            "AWAIT_SL_PRICE": trade_menu_handlers() + [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, edit_sl_price_save),
+            ],
+            "AWAIT_SL_TOKEN": trade_menu_handlers() + [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, edit_sl_token_save),
+            ],
         },
         fallbacks=[
             CommandHandler("cancel", cancel_conv),
@@ -276,6 +292,7 @@ def main():
         ],
         allow_reentry=True,
     )
+
     app.add_handler(trade_conv)
 
     # ==================================
