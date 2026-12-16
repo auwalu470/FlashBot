@@ -764,29 +764,31 @@ async def toggle_mcap_price(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     return await refresh_ui(update, context)
 
+
 async def show_chart(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-query = update.callback_query
-await query.answer()
+    query = update.callback_query
+    await query.answer()
 
-mint = context.user_data.get("mint")  
+    mint = context.user_data.get("mint")
 
-if not mint:  
-    await query.answer("❌ No token selected.", show_alert=True)  
-    return "AWAIT_TOKEN"  
+    if not mint:
+        await query.answer("❌ No token selected.", show_alert=True)
+        return "AWAIT_TOKEN"
 
-chart_url = f"https://dexscreener.com/solana/{mint}"  
+    chart_url = f"https://dexscreener.com/solana/{mint}"
 
-keyboard = InlineKeyboardMarkup([  
-    [InlineKeyboardButton("📊 Open Live Chart", url=chart_url)],  
-    [InlineKeyboardButton("🔙 Back", callback_data="refresh_ui")]  
-])  
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("📊 Open Live Chart", url=chart_url)],
+        [InlineKeyboardButton("🔙 Back", callback_data="refresh_ui")]
+    ])
 
-await query.edit_message_text(  
-    f"📊 **Token Chart**\n\n"  
-    f"Token: `{mint}`\n\n"  
-    f"Open the live chart below.",  
-    parse_mode=ParseMode.MARKDOWN,  
-    reply_markup=keyboard  
-)  
+    await query.edit_message_text(
+        f"📊 **Token Chart**\n\n"
+        f"Token: `{mint}`\n\n"
+        f"Open the live chart below.",
+        parse_mode=ParseMode.MARKDOWN,
+        reply_markup=keyboard
+    )
 
-return "AWAIT_TOKEN"
+    return "AWAIT_TOKEN"
+    
