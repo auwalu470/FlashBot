@@ -19,6 +19,7 @@ class UserSettings:
     daily_summary: bool
     pnl_card: bool
     chart_preview: bool
+    token_preview: bool
     liquidity_protection: bool
     buy_amt_1: float
     buy_amt_2: float
@@ -48,6 +49,7 @@ async def init_settings_db():
         new_columns = [
             ("pnl_card", "INTEGER NOT NULL DEFAULT 1"),
             ("chart_preview", "INTEGER NOT NULL DEFAULT 0"),
+            ("token_preview", "INTEGER NOT NULL DEFAULT 0"),
             ("liquidity_protection", "INTEGER NOT NULL DEFAULT 1"),
             ("buy_amt_1", "REAL NOT NULL DEFAULT 5.0"),
             ("buy_amt_2", "REAL NOT NULL DEFAULT 10.0"),
@@ -82,8 +84,10 @@ async def get_settings(telegram_id: int) -> UserSettings:
     return UserSettings(
         telegram_id=row["telegram_id"], slippage_bps=row["slippage_bps"], sl_slippage_bps=row["sl_slippage_bps"],
         priority_fee_lamports=row["priority_fee_lamports"], auto_slippage=bool(row["auto_slippage"]), 
-        daily_summary=bool(row["daily_summary"]), pnl_card=bool(row["pnl_card"]), chart_preview=bool(row["chart_preview"]),
-        liquidity_protection=bool(row["liquidity_protection"]),
+        daily_summary=bool(row["daily_summary"]),
+        pnl_card=bool(row["pnl_card"]),
+        chart_preview=bool(row["chart_preview"]),
+        token_preview=bool(row["token_preview"]),        liquidity_protection=bool(row["liquidity_protection"]),
         buy_amt_1=row["buy_amt_1"], buy_amt_2=row["buy_amt_2"], buy_amt_3=row["buy_amt_3"], buy_amt_4=row["buy_amt_4"],
         sell_pct_1=row["sell_pct_1"], sell_pct_2=row["sell_pct_2"], sell_pct_3=row["sell_pct_3"], sell_pct_4=row["sell_pct_4"]
     )
@@ -96,4 +100,4 @@ async def update_setting(telegram_id: int, key: str, value):
         await db.commit()
 
 def bps_to_percent(bps: int) -> str:
-    return f"{bps / 100:.2f}%"
+    return f"{bps / 100:.2f}%"aa
