@@ -78,6 +78,7 @@ from trade_ui import (
     toggle_side,
     toggle_mcap_price,
     show_market_ui,
+    copy_mint_callback,
     show_limit_ui,
     show_chart,
     switch_mode,
