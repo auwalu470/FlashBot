@@ -4,8 +4,10 @@ import requests
 
 async def get_token_data(mint: str) -> dict:
     default_data = {
-        "price": 0.0,
+        "price": "0",
         "mcap": 0.0,
+        "volume": 0.0,
+        "liquidity": 0.0,
         "symbol": mint[:4].upper(),
         "name": "Unknown Token",
         "image": None
@@ -25,8 +27,17 @@ async def get_token_data(mint: str) -> dict:
                         info = pair.get("info", {})
 
                         return {
-                            "price": float(pair.get("priceUsd") or 0),
-                            "mcap": float(pair.get("marketCap") or pair.get("fdv") or 0),
+                            "price": pair.get("priceUsd") or "0",
+                            "mcap": float(
+                                pair.get("marketCap") or
+                                pair.get("fdv") or 0
+                            ),
+                            "volume": float(
+                                (pair.get("volume") or {}).get("h24") or 0
+                            ),
+                            "liquidity": float(
+                                (pair.get("liquidity") or {}).get("usd") or 0
+                            ),
                             "symbol": token.get("symbol") or mint[:4].upper(),
                             "name": token.get("name") or "Unknown Token",
                             "image": info.get("imageUrl")
@@ -36,7 +47,7 @@ async def get_token_data(mint: str) -> dict:
         print(f"Error fetching token data: {e}")
 
     return default_data
-
+                    
 
 def get_token_price(mint: str) -> float | None:
     try:
