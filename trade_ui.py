@@ -5,11 +5,12 @@ from telegram.ext import ContextTypes, ConversationHandler
 from telegram.constants import ParseMode
 from settings_manager import get_settings
 from trade_engine import buy_with_usdc, sell_to_usdc
-from fund_manager import get_token_balance
+from fund_manager import get_balances
 from tracker import record_buy, record_sell
 from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
+
 
 async def send_token_preview(update, context):
     import logging
@@ -37,13 +38,21 @@ async def send_token_preview(update, context):
     mcap_text = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
     selected_amt = context.user_data.get("selected_amt", "$5")
 
+    try:
+        balances = await get_balances(update.effective_user.id)
+        available_usdc = balances.get("usdc", 0.0)
+        balance_text = f"${available_usdc:,.2f} USDC"
+    except Exception:
+        balance_text = "Unavailable"
+
     text = (
         f"🪙 **{token_name} ({symbol})**\n\n"
         f"📋 **Contract Address:**\n"
         f"`{mint}`\n\n"
         f"💵 **PRICE**          📊 **MARKET CAP**\n"
         f"{price_text}          {mcap_text}\n\n"
-        f"💰 **Buy Amount (Selected: {selected_amt})**"
+        f"💰 **Buy Amount (Selected: {selected_amt})**\n"
+        f"💳 **Available Balance:** {balance_text}"
     )
 
     try:
@@ -376,7 +385,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
                 InlineKeyboardButton(f"{'✅' if selected == '$10' else ''} $10", callback_data="val_$10"),
                 InlineKeyboardButton(f"{'✅' if selected == '$15' else ''} $15", callback_data="val_$15"),
                 InlineKeyboardButton(f"{'✅' if selected == '$20' else ''} $20", callback_data="val_$20"),
-                InlineKeyboardButton("✏️", callback_data="custom_input_amt")
+                InlineKeyboardButton(f"{'✅' if selected not in ['$5', '$10', '$15', '$20'] else ''}✏️",callback_data="custom_input_amt")
             ]
             buttons = [
                 [InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
@@ -455,12 +464,6 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
             display_val = f"${price:.6f}" if price > 0 else "Unknown"
             header = f"**{side.upper()} LIMIT {symbol}**\nCurrent Price: {display_val} [↔️]\n\nExpiry: 8h"
         
-        buttons = [
-            [InlineKeyboardButton("MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("✳️ LIMIT", callback_data="switch_mode_limit")],
-            [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")],
-            [InlineKeyboardButton("✅ $5", callback_data="val_$5"), InlineKeyboardButton("$10", callback_data="val_$10"), InlineKeyboardButton("$15", callback_data="val_$15"), InlineKeyboardButton("✏️", callback_data="custom_input_amt")]
-        ]
-
         tp_buttons = await generate_tp_buttons(context)
         buttons.extend(tp_buttons)
         
@@ -494,27 +497,74 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
         return "AWAIT_TOKEN"
 
 # ================= 3. HANDLERS =================
-async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    query = update.callback_query
-    await query.answer()
-    context.user_data["selected_amt"] = query.data.replace("val_", "")
-    return await refresh_ui(update, context)
-
 async def custom_amount_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
-    await query.edit_message_text("✏️ **Send custom amount** (e.g., `7.5`):\n\n/cancel to abort.")
+
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text="✏️ Send your custom buy amount (e.g. 7.5):"
+    )
+
     return "AWAIT_CUSTOM_AMT"
 
+async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    context.user_data["selected_amt"] = query.data.replace("val_", "")
+
+    # Delete old Token Information preview
+    preview_id = context.user_data.get("token_preview_message_id")
+    if preview_id:
+        try:
+            await context.bot.delete_message(
+                chat_id=update.effective_chat.id,
+                message_id=preview_id
+            )
+        except Exception:
+            pass
+
+    # Send updated Token Information
+    await send_token_preview(update, context)
+
+    return await refresh_ui(update, context)
+
+
 async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    amount = update.message.text.strip()
+    amount = update.message.text.strip().replace("$", "")
+
+    try:
+        value = float(amount)
+        if value <= 0:
+            raise ValueError
+    except ValueError:
+        await update.message.reply_text(
+            "❌ Invalid amount. Please enter a valid amount."
+        )
+        return "AWAIT_CUSTOM_AMT"
+
     try:
         await update.message.delete()
     except Exception:
         pass
-    context.user_data["selected_amt"] = f"${amount}"
-    return await refresh_ui(update, context, is_new_message=True)
 
+    context.user_data["selected_amt"] = f"${value:g}"
+
+    # Delete old Token Information preview
+    preview_id = context.user_data.get("token_preview_message_id")
+    if preview_id:
+        try:
+            await context.bot.delete_message(
+                chat_id=update.effective_chat.id,
+                message_id=preview_id
+            )
+        except Exception:
+            pass
+
+    await send_token_preview(update, context)
+
+    return await refresh_ui(update, context)
 
 # ==================================
 # TP & SL LOGIC - KEEP TRADE MENU VISIBLE
