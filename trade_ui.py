@@ -11,12 +11,11 @@ from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
 
-
 async def send_token_preview(update, context):
     import logging
+    from decimal import Decimal, InvalidOperation
 
     settings = await get_settings(update.effective_user.id)
-
     chat_id = update.effective_chat.id
 
     token_name = context.user_data.get("token_name", "Unknown Token")
@@ -26,7 +25,15 @@ async def send_token_preview(update, context):
     mcap = context.user_data.get("mcap", 0)
     image_url = context.user_data.get("token_image")
 
-    price_text = f"${price:.12g}" if price > 0 else "Unknown"
+    try:
+        price_value = Decimal(str(price))
+        price_text = (
+            f"${format(price_value, 'f')}"
+            if price_value > 0 else "Unknown"
+        )
+    except (InvalidOperation, ValueError, TypeError):
+        price_text = "Unknown"
+
     mcap_text = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
     selected_amt = context.user_data.get("selected_amt", "$5")
 
@@ -34,8 +41,8 @@ async def send_token_preview(update, context):
         f"🪙 **{token_name} ({symbol})**\n\n"
         f"📋 **Contract Address:**\n"
         f"`{mint}`\n\n"
-        f"💵 **Price:** {price_text}\n"
-        f"📊 **Market Cap:** {mcap_text}\n\n"
+        f"💵 **PRICE**          📊 **MARKET CAP**\n"
+        f"{price_text}          {mcap_text}\n\n"
         f"💰 **Buy Amount (Selected: {selected_amt})**"
     )
 
@@ -60,7 +67,7 @@ async def send_token_preview(update, context):
     except Exception as e:
         logging.warning("Token Preview error: %s", e)
         return False
-        
+    
 async def copy_mint_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
 
@@ -359,24 +366,8 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         mcap = context.user_data.get("mcap", 0)
         price = context.user_data.get("price", 0)
 
-        # Token Dashboard appears only when Preview is OFF
-        dashboard = ""
-
-        if not settings.token_preview:
-            short_mint = (
-                f"{mint[:6]}...{mint[-6:]}"
-                if len(mint) > 15 else mint
-            )
-
-            # Token information is displayed separately
-            dashboard = ""
-
-        if toggle == "mcap":
-            display_val = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
-            header = f"{dashboard}{side.upper()} {symbol}\nCurrent Market Cap: {display_val} \n\n"
-        else:
-            display_val = f"${price:.6f}" if price > 0 else "Unknown"
-            header = f"{dashboard}{side.upper()} {symbol}\nCurrent Price: {display_val} \n\n"
+        # Token Information is displayed separately
+        header = ""
         
         if side == "buy":
             header += f"**Buy Amount** (Selected: {selected})"
