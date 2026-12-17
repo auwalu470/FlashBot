@@ -17,22 +17,39 @@ async def send_token_preview(update, context):
 
     settings = await get_settings(update.effective_user.id)
 
-    if not settings.token_preview:
-        return False
-
-    image_url = context.user_data.get("token_image")
     chat_id = update.effective_chat.id
 
+    token_name = context.user_data.get("token_name", "Unknown Token")
+    symbol = context.user_data.get("symbol", "TOKEN")
+    mint = context.user_data.get("mint", "")
+    price = context.user_data.get("price", 0)
+    mcap = context.user_data.get("mcap", 0)
+    image_url = context.user_data.get("token_image")
+
+    price_text = f"${price:.8f}" if price > 0 else "Unknown"
+    mcap_text = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
+
+    text = (
+        f"🪙 **{token_name} ({symbol})**\n\n"
+        f"📋 **Contract Address:**\n"
+        f"`{mint}`\n\n"
+        f"💵 **Price:** {price_text}\n"
+        f"📊 **Market Cap:** {mcap_text}"
+    )
+
     try:
-        if image_url:
+        if settings.token_preview and image_url:
             message = await context.bot.send_photo(
                 chat_id=chat_id,
-                photo=image_url
+                photo=image_url,
+                caption=text,
+                parse_mode="Markdown"
             )
         else:
             message = await context.bot.send_message(
                 chat_id=chat_id,
-                text="🪙 Token Preview\n\n⚠️ Token image is not available."
+                text=text,
+                parse_mode="Markdown"
             )
 
         context.user_data["token_preview_message_id"] = message.message_id
@@ -41,7 +58,7 @@ async def send_token_preview(update, context):
     except Exception as e:
         logging.warning("Token Preview error: %s", e)
         return False
-
+        
 async def copy_mint_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
 
@@ -349,12 +366,8 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
                 if len(mint) > 15 else mint
             )
 
-            dashboard = (
-                f"🪙 **Token Dashboard**\n"
-                f"Name: {token_name} ({symbol})\n"
-                f"CA: `{short_mint}`\n"
-                f"Market Cap: ${mcap:,.0f}\n\n"
-            )
+            # Token information is displayed separately
+            dashboard = ""
 
         if toggle == "mcap":
             display_val = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
