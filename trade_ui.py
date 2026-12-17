@@ -398,7 +398,7 @@ async def generate_tp_buttons(context):
 
     return buttons
 
-sync def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
+async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     try:
         settings = await get_settings(update.effective_user.id)
 
