@@ -1,4 +1,4 @@
-
+import aiohttp
 async def get_token_data(mint: str) -> dict:
     default_data = {
         "price": 0.0,
@@ -33,4 +33,22 @@ async def get_token_data(mint: str) -> dict:
         print(f"Error fetching token data: {e}")
 
     return default_data
-    
+    def get_token_price(mint: str) -> float | None:
+    import requests
+
+    try:
+        url = f"https://api.dexscreener.com/latest/dex/tokens/{mint}"
+        res = requests.get(url, timeout=3)
+
+        if res.status_code == 200:
+            data = res.json()
+
+            if data.get("pairs"):
+                return float(
+                    data["pairs"][0].get("priceUsd") or 0
+                )
+
+    except Exception as e:
+        print(f"Error fetching token price: {e}")
+
+    return None
