@@ -13,27 +13,32 @@ from price_feed import get_token_data
 
 
 async def send_token_preview(update, context):
+    import logging
+
     settings = await get_settings(update.effective_user.id)
 
     if not settings.token_preview:
         return False
 
     image_url = context.user_data.get("token_image")
-
-    if not image_url:
-        return False
+    chat_id = update.effective_chat.id
 
     try:
-        message = await context.bot.send_photo(
-            chat_id=update.effective_chat.id,
-            photo=image_url
-        )
+        if image_url:
+            message = await context.bot.send_photo(
+                chat_id=chat_id,
+                photo=image_url
+            )
+        else:
+            message = await context.bot.send_message(
+                chat_id=chat_id,
+                text="🪙 Token Preview\n\n⚠️ Token image is not available."
+            )
 
         context.user_data["token_preview_message_id"] = message.message_id
         return True
 
     except Exception as e:
-        import logging
         logging.warning("Token Preview error: %s", e)
         return False
         
