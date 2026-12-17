@@ -26,15 +26,17 @@ async def send_token_preview(update, context):
     mcap = context.user_data.get("mcap", 0)
     image_url = context.user_data.get("token_image")
 
-    price_text = f"${price:.8f}" if price > 0 else "Unknown"
+    price_text = f"${price:.12g}" if price > 0 else "Unknown"
     mcap_text = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
+    selected_amt = context.user_data.get("selected_amt", "$5")
 
     text = (
         f"🪙 **{token_name} ({symbol})**\n\n"
         f"📋 **Contract Address:**\n"
         f"`{mint}`\n\n"
         f"💵 **Price:** {price_text}\n"
-        f"📊 **Market Cap:** {mcap_text}"
+        f"📊 **Market Cap:** {mcap_text}\n\n"
+        f"💰 **Buy Amount (Selected: {selected_amt})**"
     )
 
     try:
