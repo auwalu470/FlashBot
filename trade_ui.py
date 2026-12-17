@@ -308,11 +308,14 @@ async def generate_tp_buttons(context):
         ])
 
     return buttons
-    
 
 async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     try:
+        settings = await get_settings(update.effective_user.id)
+
         symbol = context.user_data.get("symbol", "TOKEN")
+        token_name = context.user_data.get("token_name", "Unknown Token")
+        mint = context.user_data.get("mint", "")
         side = context.user_data.get("side", "buy")
         toggle = context.user_data.get("toggle", "mcap")
         selected = context.user_data.get("selected_amt", "$5")
@@ -320,39 +323,60 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         sl = context.user_data.get("sl", "Not Set")
         sl_token_pct = context.user_data.get("sl_token_pct", "00%")
         tps = context.user_data.setdefault("tps", [{"pct": "Not Set", "token": "00%"}])
-        
+
         mcap = context.user_data.get("mcap", 0)
         price = context.user_data.get("price", 0)
 
+        # Token Dashboard appears only when Preview is OFF
+        dashboard = ""
+
+        if not settings.token_preview:
+            short_mint = (
+                f"{mint[:6]}...{mint[-6:]}"
+                if len(mint) > 15 else mint
+            )
+
+            dashboard = (
+                f"🪙 **Token Dashboard**\n"
+                f"Name: {token_name} ({symbol})\n"
+                f"CA: `{short_mint}`\n"
+                f"Market Cap: ${mcap:,.0f}\n\n"
+            )
+
         if toggle == "mcap":
             display_val = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
-            header = f"**{side.upper()} {symbol}**\nCurrent Market Cap: {display_val} [↔️]\n\n"
+            header = f"{dashboard}**{side.upper()} {symbol}**\nCurrent Market Cap: {display_val} [↔️]\n\n"
         else:
             display_val = f"${price:.6f}" if price > 0 else "Unknown"
-            header = f"**{side.upper()} {symbol}**\nCurrent Price: {display_val} [↔️]\n\n"
-        
+            header = f"{dashboard}**{side.upper()} {symbol}**\nCurrent Price: {display_val} [↔️]\n\n"
+
         if side == "buy":
             header += f"**Buy Amount** (Selected: {selected})"
             amts = [
-                InlineKeyboardButton(f"{'✅' if selected == '$5' else ''} $5", callback_data="val_$5"), 
-                InlineKeyboardButton(f"{'✅' if selected == '$10' else ''} $10", callback_data="val_$10"), 
-                InlineKeyboardButton(f"{'✅' if selected == '$15' else ''} $15", callback_data="val_$15"), 
-                InlineKeyboardButton(f"{'✅' if selected == '$20' else ''} $20", callback_data="val_$20"), 
-                InlineKeyboardButton("$✏️", callback_data="custom_input_amt")
+                InlineKeyboardButton(f"{'✅' if selected == '$5' else ''} $5", callback_data="val_$5"),
+                InlineKeyboardButton(f"{'✅' if selected == '$10' else ''} $10", callback_data="val_$10"),
+                InlineKeyboardButton(f"{'✅' if selected == '$15' else ''} $15", callback_data="val_$15"),
+                InlineKeyboardButton(f"{'✅' if selected == '$20' else ''} $20", callback_data="val_$20"),
+                InlineKeyboardButton("✏️", callback_data="custom_input_amt")
             ]
             buttons = [
                 [InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
-                [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")], 
+                [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")],
                 amts
             ]
-        
         else:
             header += "**Sell Order**"
             buttons = [
                 [InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
                 [InlineKeyboardButton("Buy", callback_data="side_buy"), InlineKeyboardButton("🔴 Sell", callback_data="side_sell")]
             ]
-            
+
+        # Copy address option when dashboard is ON
+        if not settings.token_preview and mint:
+            buttons.append([
+                InlineKeyboardButton("📋 Copy Contract Address", callback_data="copy_mint")
+            ])
+
         tp_buttons = await generate_tp_buttons(context)
         buttons.extend(tp_buttons)
 
@@ -367,11 +391,12 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
             row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
         if len(tps) > 1:
             row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
+
         row_add.append(
-    InlineKeyboardButton(
-        "📊 Chart",
-        url=f"https://dexscreener.com/solana/{context.user_data.get('mint')}"
-    )
+            InlineKeyboardButton(
+                "📊 Chart",
+                url=f"https://dexscreener.com/solana/{mint}"
+            )
         )
         buttons.append(row_add)
 
@@ -379,9 +404,9 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
             [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")],
             [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Confirm", callback_data="confirm_market")]
         ]
-        
+
         await send_ui(update, context, header, buttons, is_new_message)
-        
+
         return "AWAIT_TOKEN"
 
     except Exception as e:
@@ -390,7 +415,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
             parse_mode=ParseMode.MARKDOWN
         )
         return "AWAIT_TOKEN"
-
+    
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     try:
         symbol = context.user_data.get("symbol", "TOKEN")
