@@ -75,6 +75,7 @@ from trade_ui import (
     back_to_trade,
     receive_token_address,
     refresh_ui,
+    copy_mint_callback,
     toggle_side,
     toggle_mcap_price,
     show_market_ui,
