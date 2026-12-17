@@ -100,4 +100,4 @@ async def update_setting(telegram_id: int, key: str, value):
         await db.commit()
 
 def bps_to_percent(bps: int) -> str:
-    return f"{bps / 100:.2f}%"aa
+    return f"{bps / 100:.2f}%"
