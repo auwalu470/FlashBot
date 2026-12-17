@@ -41,7 +41,20 @@ async def send_token_preview(update, context):
     except Exception as e:
         logging.warning("Token Preview error: %s", e)
         return False
-        
+
+async def copy_mint_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+
+    mint = context.user_data.get("mint")
+
+    if not mint:
+        await query.answer("Token address not found!", show_alert=True)
+        return
+
+    await query.answer(
+        f"Contract Address:\n{mint}",
+        show_alert=True
+    )
 
 def format_pct(value, kind):
     try:
