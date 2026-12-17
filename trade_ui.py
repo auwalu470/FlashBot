@@ -11,6 +11,33 @@ from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
 
+
+async def send_token_preview(update, context):
+    settings = await get_settings(update.effective_user.id)
+
+    if not settings.token_preview:
+        return False
+
+    image_url = context.user_data.get("token_image")
+
+    if not image_url:
+        return False
+
+    try:
+        message = await context.bot.send_photo(
+            chat_id=update.effective_chat.id,
+            photo=image_url
+        )
+
+        context.user_data["token_preview_message_id"] = message.message_id
+        return True
+
+    except Exception as e:
+        import logging
+        logging.warning("Token Preview error: %s", e)
+        return False
+        
+
 def format_pct(value, kind):
     try:
         value = str(value).strip().replace("%", "").replace(",", ".")
@@ -182,22 +209,57 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
         # Fetch token data
         token_data = await get_token_data(mint)
 
-context.user_data["mcap"] = token_data.get("mcap", 0)
-context.user_data["price"] = token_data.get("price", 0)
-context.user_data["symbol"] = token_data.get(
+        context.user_data["mcap"] = token_data.get("mcap", 0)
+        context.user_data["price"] = token_data.get("price", 0)
+        context.user_data["symbol"] = token_data.get(
     "symbol", mint[:4].upper()
 )
-context.user_data["token_name"] = token_data.get(
+        context.user_data["token_name"] = token_data.get(
     "name", "Unknown Token"
 )
-context.user_data["token_image"] = token_data.get("image")
+      context.user_data["token_image"] = token_data.get("image")
+        
+        # Delete old token preview, if it exists
+        old_preview_id = context.user_data.get("token_preview_message_id")
+        if old_preview_id:
+            try:
+                await context.bot.delete_message(
+                    chat_id=update.effective_chat.id,
+                    message_id=old_preview_id
+                )
+            except Exception:
+                pass
+
+        context.user_data.pop("token_preview_message_id", None)
+
+        # Delete old Trade Menu so the new one appears below the preview
+        old_menu_id = context.user_data.get("trade_message_id")
+        old_chat_id = context.user_data.get(
+            "trade_chat_id",
+            update.effective_chat.id
+        )
+
+        if old_menu_id:
+            try:
+                await context.bot.delete_message(
+                    chat_id=old_chat_id,
+                    message_id=old_menu_id
+                )
+            except Exception:
+                pass
+
+        context.user_data.pop("trade_message_id", None)
+        context.user_data.pop("trade_chat_id", None)
+
+        # Send token image first, then create a fresh Trade Menu
+        await send_token_preview(update, context)
 
         return await refresh_ui(
             update,
             context,
-            is_new_message=False
+            is_new_message=True
         )
-
+        
     except Exception as e:
         await update.message.reply_text(
             f"❌ Error processing token: `{e}`\n\nPlease try again.",
