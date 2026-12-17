@@ -562,6 +562,45 @@ async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     await send_token_preview(update, context)
 
     return "AWAIT_TOKEN"
+
+
+async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    amount = update.message.text.strip().replace("$", "").replace(",", "")
+
+    try:
+        value = float(amount)
+        if value <= 0:
+            raise ValueError
+    except (ValueError, TypeError):
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
+        return "AWAIT_CUSTOM_AMT"
+
+    # Delete user's amount message
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
+
+    context.user_data["selected_amt"] = f"${value:g}"
+
+    # Delete old Token Information preview
+    preview_id = context.user_data.get("token_preview_message_id")
+    if preview_id:
+        try:
+            await context.bot.delete_message(
+                chat_id=update.effective_chat.id,
+                message_id=preview_id
+            )
+        except Exception:
+            pass
+
+    # Send updated Token Information only
+    await send_token_preview(update, context)
+
+    return "AWAIT_TOKEN"
     
 # ==================================
 # TP & SL LOGIC - KEEP TRADE MENU VISIBLE
