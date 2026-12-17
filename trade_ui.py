@@ -369,13 +369,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
             # Token information is displayed separately
             dashboard = ""
 
-        if toggle == "mcap":
-            display_val = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
-            header = f"{dashboard}**{side.upper()} {symbol}**\nCurrent Market Cap: {display_val} [↔️]\n\n"
-        else:
-            display_val = f"${price:.6f}" if price > 0 else "Unknown"
-            header = f"{dashboard}**{side.upper()} {symbol}**\nCurrent Price: {display_val} [↔️]\n\n"
-
+        
         if side == "buy":
             header += f"**Buy Amount** (Selected: {selected})"
             amts = [
