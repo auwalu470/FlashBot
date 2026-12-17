@@ -24,7 +24,22 @@ async def send_token_preview(update, context):
     mint = context.user_data.get("mint", "")
     price = context.user_data.get("price", 0)
     mcap = context.user_data.get("mcap", 0)
+    volume = context.user_data.get("volume", 0)
+    liquidity = context.user_data.get("liquidity", 0)
     image_url = context.user_data.get("token_image")
+
+    def compact_number(value):
+        try:
+            value = float(value or 0)
+            if value >= 1_000_000_000:
+                return f"${value / 1_000_000_000:.2f}B"
+            elif value >= 1_000_000:
+                return f"${value / 1_000_000:.2f}M"
+            elif value >= 1_000:
+                return f"${value / 1_000:.2f}K"
+            return f"${value:,.2f}"
+        except (ValueError, TypeError):
+            return "Unknown"
 
     try:
         price_value = Decimal(str(price))
@@ -35,7 +50,10 @@ async def send_token_preview(update, context):
     except (InvalidOperation, ValueError, TypeError):
         price_text = "Unknown"
 
-    mcap_text = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
+    mcap_text = compact_number(mcap)
+    volume_text = compact_number(volume)
+    liquidity_text = compact_number(liquidity)
+
     selected_amt = context.user_data.get("selected_amt", "$5")
 
     try:
@@ -49,8 +67,10 @@ async def send_token_preview(update, context):
         f"🪙 **{token_name} ({symbol})**\n\n"
         f"📋 **Contract Address:**\n"
         f"`{mint}`\n\n"
-        f"💵 **PRICE**          📊 **MARKET CAP**\n"
+        f"💵 **PRICE**          💎 **MARKET CAP**\n"
         f"{price_text}          {mcap_text}\n\n"
+        f"💱 **24H Vol:** {volume_text}  |  "
+        f"💧 **Liq:** {liquidity_text}\n\n"
         f"💰 **Buy Amount (Selected: {selected_amt})**\n"
         f"💳 **Available Balance:** {balance_text}"
     )
@@ -219,9 +239,28 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     return "AWAIT_TOKEN"
     
            
-async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    return await trade_menu(update, context)
 
+async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    # Delete Token Dashboard
+    preview_id = context.user_data.get("token_preview_message_id")
+
+    if preview_id:
+        try:
+            await context.bot.delete_message(
+                chat_id=update.effective_chat.id,
+                message_id=preview_id
+            )
+        except Exception:
+            pass
+
+    context.user_data.pop("token_preview_message_id", None)
+
+    # Return to main Trade Menu
+    return await trade_menu(update, context)
+    
 
 async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     try:
@@ -264,14 +303,16 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
 
         context.user_data["mcap"] = token_data.get("mcap", 0)
         context.user_data["price"] = token_data.get("price", 0)
+        context.user_data["volume"] = token_data.get("volume", 0)
+        context.user_data["liquidity"] = token_data.get("liquidity", 0)
+
         context.user_data["symbol"] = token_data.get(
-            "symbol", mint[:4].upper()
-        )
+    "symbol", mint[:4].upper()
+)
         context.user_data["token_name"] = token_data.get(
-            "name", "Unknown Token"
-        )
-        context.user_data["token_image"] = token_data.get("image")
-        
+    "name", "Unknown Token"
+)
+        context.user_data["token_image"] = token_data.get("image")        
         # Delete old token preview, if it exists
         old_preview_id = context.user_data.get("token_preview_message_id")
         if old_preview_id:
@@ -492,16 +533,13 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
         return "AWAIT_TOKEN"
 
 # ================= 3. HANDLERS =================
+
 async def custom_amount_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
 
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
-        text="✏️ Send your custom buy amount (e.g. 7.5):"
-    )
-
     return "AWAIT_CUSTOM_AMT"
+
 
 async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
@@ -523,44 +561,8 @@ async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     # Send updated Token Information
     await send_token_preview(update, context)
 
-    return await refresh_ui(update, context)
-
-
-async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    amount = update.message.text.strip().replace("$", "")
-
-    try:
-        value = float(amount)
-        if value <= 0:
-            raise ValueError
-    except ValueError:
-        await update.message.reply_text(
-            "❌ Invalid amount. Please enter a valid amount."
-        )
-        return "AWAIT_CUSTOM_AMT"
-
-    try:
-        await update.message.delete()
-    except Exception:
-        pass
-
-    context.user_data["selected_amt"] = f"${value:g}"
-
-    # Delete old Token Information preview
-    preview_id = context.user_data.get("token_preview_message_id")
-    if preview_id:
-        try:
-            await context.bot.delete_message(
-                chat_id=update.effective_chat.id,
-                message_id=preview_id
-            )
-        except Exception:
-            pass
-
-    await send_token_preview(update, context)
-
-    return await refresh_ui(update, context)
-
+    return "AWAIT_TOKEN"
+    
 # ==================================
 # TP & SL LOGIC - KEEP TRADE MENU VISIBLE
 # ==================================
