@@ -357,7 +357,7 @@ async def generate_tp_buttons(context):
 
     return buttons
 
-async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
+sync def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     try:
         settings = await get_settings(update.effective_user.id)
 
@@ -399,12 +399,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
                 [InlineKeyboardButton("Buy", callback_data="side_buy"), InlineKeyboardButton("🔴 Sell", callback_data="side_sell")]
             ]
 
-        # Copy address option when dashboard is ON
-        if not settings.token_preview and mint:
-            buttons.append([
-                InlineKeyboardButton("📋 Copy Contract Address", callback_data="copy_mint")
-            ])
-
+        
         tp_buttons = await generate_tp_buttons(context)
         buttons.extend(tp_buttons)
 
