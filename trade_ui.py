@@ -212,12 +212,12 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
         context.user_data["mcap"] = token_data.get("mcap", 0)
         context.user_data["price"] = token_data.get("price", 0)
         context.user_data["symbol"] = token_data.get(
-    "symbol", mint[:4].upper()
-)
+            "symbol", mint[:4].upper()
+        )
         context.user_data["token_name"] = token_data.get(
-    "name", "Unknown Token"
-)
-      context.user_data["token_image"] = token_data.get("image")
+            "name", "Unknown Token"
+        )
+        context.user_data["token_image"] = token_data.get("image")
         
         # Delete old token preview, if it exists
         old_preview_id = context.user_data.get("token_preview_message_id")
