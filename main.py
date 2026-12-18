@@ -265,26 +265,30 @@ def main():
             CallbackQueryHandler(trade_menu, pattern="^trade_menu$")
         ],
         states={
-               "AWAIT_TP_PRICE": [
-    MessageHandler(filters.TEXT & ~filters.COMMAND, edit_tp_price_save),
-],
-"AWAIT_TP_TOKEN": [
-    MessageHandler(filters.TEXT & ~filters.COMMAND, edit_tp_token_save),
-],
-"AWAIT_SL_PRICE": [
-    MessageHandler(filters.TEXT & ~filters.COMMAND, edit_sl_price_save),
-],
-"AWAIT_SL_TOKEN": [
-    MessageHandler(filters.TEXT & ~filters.COMMAND, edit_sl_token_save),
-],
-        },
-        fallbacks=[
-            CommandHandler("cancel", cancel_conv),
-        ],
-        allow_reentry=True,
-    )
+    "AWAIT_TOKEN": trade_menu_handlers() + [
+        MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
+    ],
 
-    app.add_handler(trade_conv)
+    "AWAIT_CUSTOM_AMT": [
+        MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save),
+    ],
+
+    "AWAIT_TP_PRICE": [
+        MessageHandler(filters.TEXT & ~filters.COMMAND, edit_tp_price_save),
+    ],
+
+    "AWAIT_TP_TOKEN": [
+        MessageHandler(filters.TEXT & ~filters.COMMAND, edit_tp_token_save),
+    ],
+
+    "AWAIT_SL_PRICE": [
+        MessageHandler(filters.TEXT & ~filters.COMMAND, edit_sl_price_save),
+    ],
+
+    "AWAIT_SL_TOKEN": [
+        MessageHandler(filters.TEXT & ~filters.COMMAND, edit_sl_token_save),
+    ],
+},
     
       
     # ==================================
