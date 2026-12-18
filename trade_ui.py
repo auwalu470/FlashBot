@@ -541,12 +541,17 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
                 display_val = "Unknown"
 
             header = (
-                f"**{side.upper()} LIMIT {symbol}**\n"
-                f"Current Price: {display_val} [↔️]\n\n"
-                f"Expiry: 8h"
+                f"🪙 **{token_name} ({symbol})**\n\n"
+                f"📋 **C.A**\n"
+                f"`{mint}`\n\n"
+                f"💵 **Price**       💎 **Market Cap**\n"
+                f"{price_text}        {mcap_text}\n\n"
+                f"💱 **24 Vol.**     💧 **Liquidity**\n"
+                f"{volume_text}       {liquidity_text}\n\n"
+                f"**Buy Amount Selected ({selected_amt})**\n"
+                f"**Available Balance {balance_text}**"   
             )
-
-        buttons = [
+            
             [
                 InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"),
                 InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")
