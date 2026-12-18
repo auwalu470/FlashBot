@@ -315,6 +315,60 @@ async def generate_tp_buttons(context):
 
     return buttons
                 
+
+async def send_ui(update, context, text, buttons, is_new_message=False):
+    chat_id = update.effective_chat.id
+    keyboard = InlineKeyboardMarkup(buttons)
+
+    # Telegram ba ya karɓar saƙon text marar komai
+    if not text:
+        text = "\u2063"
+
+    query = update.callback_query
+
+    # Idan ana amfani da tsohon Trade Menu ta callback
+    if query and query.message and not is_new_message:
+        try:
+            await query.message.edit_text(
+                text=text,
+                reply_markup=keyboard
+            )
+            context.user_data["trade_message_id"] = query.message.message_id
+            context.user_data["trade_chat_id"] = chat_id
+            return True
+        except Exception as e:
+            if "Message is not modified" in str(e):
+                return True
+
+    # Idan akwai Trade Menu da aka ajiye
+    old_id = context.user_data.get("trade_message_id")
+    old_chat = context.user_data.get("trade_chat_id", chat_id)
+
+    if old_id and not is_new_message:
+        try:
+            await context.bot.edit_message_text(
+                chat_id=old_chat,
+                message_id=old_id,
+                text=text,
+                reply_markup=keyboard
+            )
+            return True
+        except Exception as e:
+            if "Message is not modified" in str(e):
+                return True
+
+    # Idan babu tsohon menu, aika sabo
+    message = await context.bot.send_message(
+        chat_id=chat_id,
+        text=text,
+        reply_markup=keyboard
+    )
+
+    context.user_data["trade_message_id"] = message.message_id
+    context.user_data["trade_chat_id"] = chat_id
+
+    return True
+    
 async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     try:
         settings = await get_settings(update.effective_user.id)
