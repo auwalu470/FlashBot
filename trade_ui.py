@@ -547,7 +547,7 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
             f"Expiry: 8h"
         )
 
-    buttons = [
+       buttons = [
         [
             InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"),
             InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")
