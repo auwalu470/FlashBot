@@ -524,6 +524,15 @@ async def refresh_ui(
 
     return "AWAIT_TOKEN"
 
+async def switch_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    mode = query.data.replace("switch_mode_", "")
+    context.user_data["trade_mode"] = mode
+
+    return await refresh_ui(update, context)
+
 async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
