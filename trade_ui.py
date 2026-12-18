@@ -506,7 +506,7 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
             parse_mode=ParseMode.MARKDOWN
         )
         return "AWAIT_TOKEN"
-                                         l
+
 
 async def refresh_ui(
     update: Update,
@@ -516,10 +516,9 @@ async def refresh_ui(
     mode = context.user_data.get("trade_mode", "market")
 
     if mode == "market":
-        return await show_market_ui(
+       return await show_market_ui(
             update, context, is_new_message
         )
-
     elif mode == "limit":
         return await show_limit_ui(
             update, context, is_new_message
