@@ -519,33 +519,33 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
         mcap = context.user_data.get("mcap", 0)
         price = context.user_data.get("price", 0)
 
+        
         if toggle == "mcap":
             try:
                 value = Decimal(str(mcap or 0))
                 display_val = f"${value:,.0f}" if value > 0 else "Unknown"
             except (ValueError, TypeError, InvalidOperation):
                 display_val = "Unknown"
-    
-        if mode == "limit":
-        
-        header = (
-            f"**{side.upper()} LIMIT {symbol}**\n"
-            f"Current Mcap: {display_val}\n\n"
-            f"**Buy Amount Selected ({selected_amt})**\n"
-            f"**Available Balance {balance_text}**"
-        )
-    else:
-        try:
-            value = Decimal(str(price or 0))
-            display_val = f"${value:.6f}" if value > 0 else "Unknown"
-        except (ValueError, TypeError, InvalidOperation):
-            display_val = "Unknown"
 
-         header = (
-            f"**{side.upper()} LIMIT {symbol}**\n"
-            f"Current Mcap: {display_val} [↔️]\n\n"
-            f"Expiry: 8h"
-        )
+            header = (
+                f"**{side.upper()} LIMIT {symbol}**\n"
+                f"Current Mcap: {display_val}\n\n"
+                f"**Buy Amount Selected ({selected_amt})**\n"
+                f"**Available Balance {balance_text}**"
+            )
+         else:
+            try:
+                value = Decimal(str(price or 0))
+                display_val = f"${value:.6f}" if value > 0 else "Unknown"
+            except (ValueError, TypeError, InvalidOperation):
+                display_val = "Unknown"
+
+            header = (
+                f"**{side.upper()} LIMIT {symbol}**\n"
+                f"Current Price: {display_val} [↔️]\n\n"
+                f"Expiry: 8h"
+            )
+            
 
        buttons = [
         [
