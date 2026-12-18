@@ -525,7 +525,7 @@ async def refresh_ui(
             update, context, is_new_message
         )
 
-    return "AWAIT_TOKEN"
+        return "AWAIT_TOKEN"
 # ================= 3. HANDLERS =================
 
 async def custom_amount_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
