@@ -529,8 +529,9 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
 
             header = (
                 f"**{side.upper()} LIMIT {symbol}**\n"
-                f"Current Mcap: {display_val} [↔️]\n\n"
-                f"Expiry: 8h"
+                f"Current Mcap: {display_val} \n\n"
+                f"**Buy Amount Selected ({selected_amt})**\n"
+                f"**Available Balance {balance_text}**"
             )
         else:
             try:
