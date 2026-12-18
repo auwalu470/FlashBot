@@ -829,25 +829,34 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     return await refresh_ui(update, context)
 
     # ---------- SL START ----------
+
 async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
+
+    # Preserve existing SL allocation
+    context.user_data["temp_sl_price"] = context.user_data.get(
+        "sl", "Not Set"
+    )
 
     context.user_data["trade_message_id"] = query.message.message_id
     context.user_data["trade_chat_id"] = query.message.chat_id
 
     return "AWAIT_SL_PRICE"
-
+    
 
 async def edit_sl_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
 
+    context.user_data["temp_sl_price"] = context.user_data.get(
+        "sl", "Not Set"
+    )
+
     context.user_data["trade_message_id"] = query.message.message_id
     context.user_data["trade_chat_id"] = query.message.chat_id
 
     return "AWAIT_SL_TOKEN"
-
 
 # ---------- SL SAVE ----------
 
