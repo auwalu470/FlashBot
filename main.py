@@ -78,7 +78,7 @@ from trade_ui import (
     toggle_side,
     toggle_mcap_price,
     show_market_ui,
-    copy_mint_callback,
+    
     show_limit_ui,
     show_chart,
     switch_mode,
@@ -236,7 +236,6 @@ def main():
         
     def trade_menu_handlers():
       return [
-            CallbackQueryHandler(copy_mint_callback, pattern="^copy_mint$"),
             CallbackQueryHandler(back_to_menu, pattern="^back$"),
             CallbackQueryHandler(remove_tp_callback, pattern="^remove_tp$"),
             CallbackQueryHandler(back_to_trade, pattern="^back_to_trade$"),
