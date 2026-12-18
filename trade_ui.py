@@ -11,22 +11,202 @@ from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
 
-ontextTypes.DEFAULT_TYPE) -> str:
+async def send_token_preview(update, context):
+    import logging
+    from decimal import Decimal, InvalidOperation
+
+    settings = await get_settings(update.effective_user.id)
+
+    chat_id = update.effective_chat.id
+
+    token_name = context.user_data.get("token_name", "Unknown Token")
+    symbol = context.user_data.get("symbol", "TOKEN")
+    mint = context.user_data.get("mint", "")
+    price = context.user_data.get("price", 0)
+    mcap = context.user_data.get("mcap", 0)
+    volume = context.user_data.get("volume", 0)
+    liquidity = context.user_data.get("liquidity", 0)
+    image_url = context.user_data.get("token_image")
+
+    # Compact Market Cap, Volume and Liquidity
+    def compact_number(value):
+        try:
+            number = Decimal(str(value or 0))
+
+            if number >= Decimal("1000000000"):
+                result = number / Decimal("1000000000")
+                suffix = "B"
+            elif number >= Decimal("1000000"):
+                result = number / Decimal("1000000")
+                suffix = "M"
+            elif number >= Decimal("1000"):
+                result = number / Decimal("1000")
+                suffix = "k"
+            else:
+                return (
+                    f"${number:,.2f}".rstrip("0").rstrip(".")
+                )
+
+            return (
+                f"${result:.2f}".rstrip("0").rstrip(".") + suffix
+            )
+
+        except (ValueError, TypeError, InvalidOperation):
+            return "Unknown"
+
+    # Exact token price with compact tiny-price display
+    def format_price(value):
+        try:
+            number = Decimal(str(value))
+
+            if number <= 0:
+                return "Unknown"
+
+            normal = format(number, "f")
+
+            if number < Decimal("0.0001"):
+                fractional = normal.split(".")[1]
+                zeros = len(fractional) - len(
+                    fractional.lstrip("0")
+                )
+                digits = fractional.lstrip("0")
+
+                subscript = str.maketrans(
+                    "0123456789", "₀₁₂₃₄₅₆₇₈₉"
+                )
+
+                if zeros >= 4:
+                    return (
+                        f"$0.0₍{str(zeros).translate(subscript)}₎"
+                        f"{digits}"
+                    )
+
+            return f"${normal}"
+
+        except (ValueError, TypeError, InvalidOperation):
+            return "Unknown"
+
+    price_text = format_price(price)
+    mcap_text = compact_number(mcap)
+    volume_text = compact_number(volume)
+    liquidity_text = compact_number(liquidity)
+
+    selected_amt = context.user_data.get("selected_amt", "$5")
+
+    # Available USDC balance
+    try:
+        balances = await get_balances(update.effective_user.id)
+        available_usdc = Decimal(
+            str(balances.get("usdc", 0) or 0)
+        )
+
+        balance_text = (
+            f"${available_usdc:,.2f}".rstrip("0").rstrip(".")
+        )
+
+    except Exception:
+        balance_text = "Unavailable"
+
+    # Token Dashboard layout
+    text = (
+        f"🪙 **{token_name} ({symbol})**\n\n"
+        f"📋 **C.A**\n"
+        f"`{mint}`\n\n"
+        f"💵 **Price**                 💎 **Market Cap**\n"
+        f"{price_text}                 {mcap_text}\n\n"
+        f"💱 **24 Vol.**               💧 **Liquidity**\n"
+        f"{volume_text}                 {liquidity_text}\n\n"
+        f"**Buy Amount Selected ({selected_amt})**\n"
+        f"**Available Balance {balance_text}**"
+    )
+
+    preview_id = context.user_data.get(
+        "token_preview_message_id"
+    )
+
+    show_image = bool(settings.token_preview and image_url)
+
+    try:
+        # Edit existing Dashboard in its original position
+        if preview_id:
+            try:
+                if show_image:
+                    await context.bot.edit_message_caption(
+                        chat_id=chat_id,
+                        message_id=preview_id,
+                        caption=text,
+                        parse_mode="Markdown"
+                    )
+                else:
+                    await context.bot.edit_message_text(
+                        chat_id=chat_id,
+                        message_id=preview_id,
+                        text=text,
+                        parse_mode="Markdown"
+                    )
+
+                return True
+
+            except Exception as e:
+                if "Message is not modified" in str(e):
+                    return True
+
+                # Replace only if message type has changed
+                try:
+                    await context.bot.delete_message(
+                        chat_id=chat_id,
+                        message_id=preview_id
+                    )
+                except Exception:
+                    pass
+
+                context.user_data.pop(
+                    "token_preview_message_id", None
+                )
+
+        # Send Dashboard if no existing one is available
+        if show_image:
+            message = await context.bot.send_photo(
+                chat_id=chat_id,
+                photo=image_url,
+                caption=text,
+                parse_mode="Markdown"
+            )
+        else:
+            message = await context.bot.send_message(
+                chat_id=chat_id,
+                text=text,
+                parse_mode="Markdown"
+            )
+
+        context.user_data["token_preview_message_id"] = (
+            message.message_id
+        )
+
+        return True
+
+    except Exception as e:
+        logging.warning("Token Preview error: %s", e)
+        return False
+            
+
+async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     try:
         mint = update.message.text.strip()
 
-        # Validate token address first
+        # Validate token address
         if len(mint) < 32:
             await update.message.reply_text(
                 "❌ Invalid Token Address. Try again:"
             )
             return "AWAIT_TOKEN"
 
-        # Delete the token address prompt
-        prompt_id = context.user_data.get("trade_prompt_id")
-        chat_id = context.user_data.get("trade_chat_id")
+        chat_id = update.effective_chat.id
 
-        if prompt_id and chat_id:
+        # Delete token address prompt
+        prompt_id = context.user_data.get("trade_prompt_id")
+
+        if prompt_id:
             try:
                 await context.bot.delete_message(
                     chat_id=chat_id,
@@ -36,7 +216,6 @@ ontextTypes.DEFAULT_TYPE) -> str:
                 pass
 
         context.user_data.pop("trade_prompt_id", None)
-        context.user_data.pop("trade_chat_id", None)
 
         # Delete user's token address message
         try:
@@ -47,7 +226,7 @@ ontextTypes.DEFAULT_TYPE) -> str:
         # Save token mint
         context.user_data["mint"] = mint
 
-        # Fetch token data
+        # Fetch token information
         token_data = await get_token_data(mint)
 
         context.user_data["mcap"] = token_data.get("mcap", 0)
@@ -56,18 +235,22 @@ ontextTypes.DEFAULT_TYPE) -> str:
         context.user_data["liquidity"] = token_data.get("liquidity", 0)
 
         context.user_data["symbol"] = token_data.get(
-    "symbol", mint[:4].upper()
-)
+            "symbol", mint[:4].upper()
+        )
         context.user_data["token_name"] = token_data.get(
-    "name", "Unknown Token"
-)
-        context.user_data["token_image"] = token_data.get("image")        
-        # Delete old token preview, if it exists
-        old_preview_id = context.user_data.get("token_preview_message_id")
+            "name", "Unknown Token"
+        )
+        context.user_data["token_image"] = token_data.get("image")
+
+        # Remove old Dashboard reference for the new token
+        old_preview_id = context.user_data.get(
+            "token_preview_message_id"
+        )
+
         if old_preview_id:
             try:
                 await context.bot.delete_message(
-                    chat_id=update.effective_chat.id,
+                    chat_id=chat_id,
                     message_id=old_preview_id
                 )
             except Exception:
@@ -75,212 +258,37 @@ ontextTypes.DEFAULT_TYPE) -> str:
 
         context.user_data.pop("token_preview_message_id", None)
 
-        # Delete old Trade Menu so the new one appears below the preview
+        # Delete old Trade Menu
         old_menu_id = context.user_data.get("trade_message_id")
-        old_chat_id = context.user_data.get(
-            "trade_chat_id",
-            update.effective_chat.id
-        )
 
         if old_menu_id:
             try:
                 await context.bot.delete_message(
-                    chat_id=old_chat_id,
+                    chat_id=chat_id,
                     message_id=old_menu_id
                 )
             except Exception:
                 pass
 
         context.user_data.pop("trade_message_id", None)
-        context.user_data.pop("trade_chat_id", None)
 
-        # Send token image first, then create a fresh Trade Menu
+        # Send Token Dashboard first
         await send_token_preview(update, context)
 
+        # Then create Trade Menu below Dashboard
         return await refresh_ui(
             update,
             context,
             is_new_message=True
         )
-        
+
     except Exception as e:
         await update.message.reply_text(
             f"❌ Error processing token: `{e}`\n\nPlease try again.",
             parse_mode=ParseMode.MARKDOWN
         )
         return "AWAIT_TOKEN"
-
-async def refresh_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
-    mode = context.user_data.get("trade_mode", "market")
-    if mode == "market":
-        return await show_market_ui(update, context, is_new_message)
-    elif mode == "limit":
-        return await show_limit_ui(update, context, is_new_message)
-    return "AWAIT_TOKEN"
-
-async def switch_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    query = update.callback_query
-    await query.answer()
-    context.user_data["trade_mode"] = query.data.replace("switch_mode_", "")
-    return await refresh_ui(update, context)
-
-# ================= 2. UI GENERATOR =================
-
-async def generate_tp_buttons(context):
-    tps = context.user_data.get("tps", [])
-    buttons = []
-
-    for i, tp in enumerate(tps):
-        pct = tp.get("pct", "Not Set")
-        token = tp.get("token", "00%")
-
-        buttons.append([
-            InlineKeyboardButton(
-                f"🎯 TP{i+1}: {pct}",
-                callback_data=f"edit_tp_{i}"
-            ),
-            InlineKeyboardButton(
-                token,
-                callback_data=f"edit_tp_token_{i}"
-            )
-        ])
-
-    return buttons
-
-async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
-    try:
-        settings = await get_settings(update.effective_user.id)
-
-        symbol = context.user_data.get("symbol", "TOKEN")
-        token_name = context.user_data.get("token_name", "Unknown Token")
-        mint = context.user_data.get("mint", "")
-        side = context.user_data.get("side", "buy")
-        toggle = context.user_data.get("toggle", "mcap")
-        selected = context.user_data.get("selected_amt", "$5")
-        slip = context.user_data.get("slip", 1.0)
-        sl = context.user_data.get("sl", "Not Set")
-        sl_token_pct = context.user_data.get("sl_token_pct", "00%")
-        tps = context.user_data.setdefault("tps", [{"pct": "Not Set", "token": "00%"}])
-
-        mcap = context.user_data.get("mcap", 0)
-        price = context.user_data.get("price", 0)
-
-        # Token Information is displayed separately
-        header = ""
         
-        if side == "buy":
-            header += f"**Buy Amount** (Selected: {selected})"
-            amts = [
-                InlineKeyboardButton(f"{'✅' if selected == '$5' else ''} $5", callback_data="val_$5"),
-                InlineKeyboardButton(f"{'✅' if selected == '$10' else ''} $10", callback_data="val_$10"),
-                InlineKeyboardButton(f"{'✅' if selected == '$15' else ''} $15", callback_data="val_$15"),
-                InlineKeyboardButton(f"{'✅' if selected == '$20' else ''} $20", callback_data="val_$20"),
-                InlineKeyboardButton(f"{'✅' if selected not in ['$5', '$10', '$15', '$20'] else ''}✏️",callback_data="custom_input_amt")
-            ]
-            buttons = [
-                [InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
-                [InlineKeyboardButton("🟢 Buy", callback_data="side_buy"), InlineKeyboardButton("Sell", callback_data="side_sell")],
-                amts
-            ]
-        else:
-            header += "**Sell Order**"
-            buttons = [
-                [InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"), InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")],
-                [InlineKeyboardButton("Buy", callback_data="side_buy"), InlineKeyboardButton("🔴 Sell", callback_data="side_sell")]
-            ]
-
-        
-        tp_buttons = await generate_tp_buttons(context)
-        buttons.extend(tp_buttons)
-
-        sl_row = [
-            InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="edit_sl"),
-            InlineKeyboardButton(f"{sl_token_pct}", callback_data="edit_sl_token")
-        ]
-        buttons.append(sl_row)
-
-        row_add = []
-        if len(tps) < 3:
-            row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
-        if len(tps) > 1:
-            row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
-
-        row_add.append(
-            InlineKeyboardButton(
-                "📊 Chart",
-                url=f"https://dexscreener.com/solana/{mint}"
-            )
-        )
-        buttons.append(row_add)
-
-        buttons += [
-            [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")],
-            [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Confirm", callback_data="confirm_market")]
-        ]
-
-        await send_ui(update, context, header, buttons, is_new_message)
-
-        return "AWAIT_TOKEN"
-
-    except Exception as e:
-        await update.effective_message.reply_text(
-            f"❌ Error: `{e}`",
-            parse_mode=ParseMode.MARKDOWN
-        )
-        return "AWAIT_TOKEN"
-    
-async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
-    try:
-        symbol = context.user_data.get("symbol", "TOKEN")
-        side = context.user_data.get("side", "buy")
-        toggle = context.user_data.get("toggle", "mcap")
-        slip = context.user_data.get("slip", 1.0)
-        sl = context.user_data.get("sl", "Not Set")
-        sl_token_pct = context.user_data.get("sl_token_pct", "00%")
-        tps = context.user_data.get("tps", [])
-        
-        mcap = context.user_data.get("mcap", 0)
-        price = context.user_data.get("price", 0)
-
-        if toggle == "mcap":
-            display_val = f"${mcap:,.0f}" if mcap > 0 else "Unknown"
-            header = f"**{side.upper()} LIMIT {symbol}**\nCurrent Mcap: {display_val} [↔️]\n\nExpiry: 8h"
-        else:
-            display_val = f"${price:.6f}" if price > 0 else "Unknown"
-            header = f"**{side.upper()} LIMIT {symbol}**\nCurrent Price: {display_val} [↔️]\n\nExpiry: 8h"
-        
-        tp_buttons = await generate_tp_buttons(context)
-        buttons.extend(tp_buttons)
-        
-        sl_row = [
-            InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="edit_sl"),
-            InlineKeyboardButton(f"{sl_token_pct}", callback_data="edit_sl_token")
-        ]
-        buttons.append(sl_row)
-        row_add = []
-        if len(tps) < 3:
-            row_add.append(InlineKeyboardButton("＋ Add TP", callback_data="add_tp"))
-        if len(tps) > 1:
-            row_add.append(InlineKeyboardButton("－ Remove TP", callback_data="remove_tp"))
-        row_add.append(
-    InlineKeyboardButton(
-        "📊 Chart",
-        url=f"https://dexscreener.com/solana/{context.user_data.get('mint')}"
-    )
-        )
-
-        buttons += [
-            [InlineKeyboardButton("➖", callback_data="dec_slip"), InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"), InlineKeyboardButton("➕", callback_data="inc_slip")],
-            [InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"), InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"), InlineKeyboardButton("🔄", callback_data="refresh_ui")]
-        ]
-        
-        await send_ui(update, context, header, buttons, is_new_message)
-        return "AWAIT_TOKEN"
-
-    except Exception as e:
-        await update.effective_message.reply_text(f"❌ Error: `{e}`", parse_mode=ParseMode.MARKDOWN)
-        return "AWAIT_TOKEN"
-
 # ================= 3. HANDLERS =================
 
 async def custom_amount_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
