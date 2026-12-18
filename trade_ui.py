@@ -290,6 +290,31 @@ async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TY
         return "AWAIT_TOKEN"
         
 
+async def generate_tp_buttons(context):
+    tps = context.user_data.get(
+        "tps",
+        [{"pct": "Not Set", "token": "00%"}]
+    )
+
+    buttons = []
+
+    for i, tp in enumerate(tps):
+        pct = tp.get("pct", "Not Set")
+        token = tp.get("token", "00%")
+
+        buttons.append([
+            InlineKeyboardButton(
+                f"🎯 TP{i + 1}: {pct}",
+                callback_data=f"edit_tp_{i}"
+            ),
+            InlineKeyboardButton(
+                token,
+                callback_data=f"edit_tp_token_{i}"
+            )
+        ])
+
+    return buttons
+                
 async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     try:
         settings = await get_settings(update.effective_user.id)
