@@ -381,9 +381,9 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         sl = context.user_data.get("sl", "Not Set")
         sl_token_pct = context.user_data.get("sl_token_pct", "00%")
         tps = context.user_data.get("tps") or [
-            {"pct": "Not Set", "token": "00%"}
+           {"pct": "Not Set", "token": "00%"}
         ]
-        context.user_data["tps"] = tps)
+        context.user_data["tps"] = tps
 
         # Token Dashboard yana daban da Trade Menu
         header = ""
