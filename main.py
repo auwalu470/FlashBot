@@ -287,15 +287,12 @@ def main():
         },
         fallbacks=[
             CommandHandler("cancel", cancel_conv),
-            CallbackQueryHandler(
-                lambda u, c: u.callback_query.answer(),
-                pattern="^.*$"
-            )
         ],
         allow_reentry=True,
     )
 
     app.add_handler(trade_conv)
+    
       
     # ==================================
     # 4. SETTINGS CONVERSATION
