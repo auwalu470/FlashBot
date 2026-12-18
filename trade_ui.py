@@ -506,8 +506,6 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
             parse_mode=ParseMode.MARKDOWN
         )
         return "AWAIT_TOKEN"
-
-
 async def refresh_ui(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -524,7 +522,55 @@ async def refresh_ui(
             update, context, is_new_message
         )
 
-        return "AWAIT_TOKEN"
+    return "AWAIT_TOKEN"
+
+async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    # Reset previous trade session
+    context.user_data.clear()
+
+    # Default trade settings
+    context.user_data["trade_mode"] = "market"
+    context.user_data["side"] = "buy"
+    context.user_data["toggle"] = "mcap"
+    context.user_data["selected_amt"] = "$5"
+    context.user_data["slip"] = 1.0
+    context.user_data["tps"] = []
+    context.user_data["sl"] = "Not Set"
+    context.user_data["sl_token_pct"] = "00%"
+
+    text = (
+        "Please Send the **Token Mint Address** "
+        "you want to trade:"
+    )
+
+    keyboard = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("⬅️ Back", callback_data="back")
+        ]
+    ])
+
+    try:
+        message = await query.message.edit_text(
+            text,
+            reply_markup=keyboard,
+            parse_mode=ParseMode.MARKDOWN
+        )
+    except Exception:
+        message = await update.effective_message.reply_text(
+            text,
+            reply_markup=keyboard,
+            parse_mode=ParseMode.MARKDOWN
+        )
+
+    context.user_data["trade_prompt_id"] = message.message_id
+    context.user_data["trade_chat_id"] = message.chat_id
+    context.user_data["trade_message_id"] = None
+
+    return "AWAIT_TOKEN"
+        
 # ================= 3. HANDLERS =================
 
 async def custom_amount_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
