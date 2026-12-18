@@ -11,6 +11,34 @@ from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
 
+def format_pct(value, kind):
+    try:
+        value = str(value).strip().replace("%", "").replace(",", "")
+
+        number = float(value)
+
+        if number < 0 or number > 100:
+            return None
+
+        if kind == "tp":
+            if number <= 0:
+                return None
+            return f"+{number:g}%"
+
+        elif kind == "sl":
+            if number <= 0:
+                return None
+            return f"-{number:g}%"
+
+        elif kind == "token":
+            if number < 0 or number > 100:
+                return None
+            return f"{number:g}%"
+
+        return None
+
+    except (ValueError, TypeError):
+        return None
 async def send_token_preview(update, context):
     import logging
     from decimal import Decimal, InvalidOperation
