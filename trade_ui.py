@@ -503,7 +503,6 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         )
         return "AWAIT_TOKEN"
 
-
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
     try:
         from decimal import Decimal, InvalidOperation
@@ -526,45 +525,45 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
                 display_val = f"${value:,.0f}" if value > 0 else "Unknown"
             except (ValueError, TypeError, InvalidOperation):
                 display_val = "Unknown"
-
-            
+    
         if mode == "limit":
-            header = (
-                f"**{side.upper()} LIMIT {symbol}**\n"
-                f"Current Mcap: {display_val}\n\n"
-                f"**Buy Amount Selected ({selected_amt})**\n"
-                f"**Available Balance {balance_text}**"
-            )
-        else:
-            try:
-                value = Decimal(str(price or 0))
-                display_val = f"${value:.6f}" if value > 0 else "Unknown"
-            except (ValueError, TypeError, InvalidOperation):
-                display_val = "Unknown"
+        
+        header = (
+            f"**{side.upper()} LIMIT {symbol}**\n"
+            f"Current Mcap: {display_val}\n\n"
+            f"**Buy Amount Selected ({selected_amt})**\n"
+            f"**Available Balance {balance_text}**"
+        )
+    else:
+        try:
+            value = Decimal(str(price or 0))
+            display_val = f"${value:.6f}" if value > 0 else "Unknown"
+        except (ValueError, TypeError, InvalidOperation):
+            display_val = "Unknown"
 
-            header = (
-                f"**{side.upper()} LIMIT {symbol}**\n"
-                f"Current Mcap: {display_val} [↔️]\n\n"
-                f"Expiry: 8h"
+         header = (
+            f"**{side.upper()} LIMIT {symbol}**\n"
+            f"Current Mcap: {display_val} [↔️]\n\n"
+            f"Expiry: 8h"
+        )
+
+    buttons = [
+        [
+            InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"),
+            InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")
+        ],
+        [
+            InlineKeyboardButton(
+                "🟢 Buy" if side == "buy" else "Buy",
+                callback_data="side_buy"
+            ),
+            InlineKeyboardButton(
+                "🔴 Sell" if side == "sell" else "Sell",
+                callback_data="side_sell"
             )
-            
-         bottons = [
-            [
-                InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"),
-                InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")
-            ],
-            [
-                InlineKeyboardButton(
-                    "🟢 Buy" if side == "buy" else "Buy",
-                    callback_data="side_buy"
-                ),
-                InlineKeyboardButton(
-                    "🔴 Sell" if side == "sell" else "Sell",
-                    callback_data="side_sell"
-                )
-            ]
         ]
-
+    ]
+    
         tp_buttons = await generate_tp_buttons(context)
         buttons.extend(tp_buttons)
 
