@@ -11,258 +11,7 @@ from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
 
-
-async def send_token_preview(update, context):
-    import logging
-    from decimal import Decimal, InvalidOperation
-
-    settings = await get_settings(update.effective_user.id)
-    chat_id = update.effective_chat.id
-
-    token_name = context.user_data.get("token_name", "Unknown Token")
-    symbol = context.user_data.get("symbol", "TOKEN")
-    mint = context.user_data.get("mint", "")
-    price = context.user_data.get("price", 0)
-    mcap = context.user_data.get("mcap", 0)
-    volume = context.user_data.get("volume", 0)
-    liquidity = context.user_data.get("liquidity", 0)
-    image_url = context.user_data.get("token_image")
-
-    def compact_number(value):
-        try:
-            value = float(value or 0)
-            if value >= 1_000_000_000:
-                return f"${value / 1_000_000_000:.2f}B"
-            elif value >= 1_000_000:
-                return f"${value / 1_000_000:.2f}M"
-            elif value >= 1_000:
-                return f"${value / 1_000:.2f}K"
-            return f"${value:,.2f}"
-        except (ValueError, TypeError):
-            return "Unknown"
-
-    try:
-        price_value = Decimal(str(price))
-        price_text = (
-            f"${format(price_value, 'f')}"
-            if price_value > 0 else "Unknown"
-        )
-    except (InvalidOperation, ValueError, TypeError):
-        price_text = "Unknown"
-
-    mcap_text = compact_number(mcap)
-    volume_text = compact_number(volume)
-    liquidity_text = compact_number(liquidity)
-
-    selected_amt = context.user_data.get("selected_amt", "$5")
-
-    try:
-        balances = await get_balances(update.effective_user.id)
-        available_usdc = balances.get("usdc", 0.0)
-        balance_text = f"${available_usdc:,.2f} USDC"
-    except Exception:
-        balance_text = "Unavailable"
-
-    text = (
-        f"🪙 **{token_name} ({symbol})**\n\n"
-        f"📋 **Contract Address:**\n"
-        f"`{mint}`\n\n"
-        f"💵 **PRICE**          💎 **MARKET CAP**\n"
-        f"{price_text}          {mcap_text}\n\n"
-        f"💱 **24H Vol:** {volume_text}  |  "
-        f"💧 **Liq:** {liquidity_text}\n\n"
-        f"💰 **Buy Amount (Selected: {selected_amt})**\n"
-        f"💳 **Available Balance:** {balance_text}"
-    )
-
-    try:
-        if settings.token_preview and image_url:
-            message = await context.bot.send_photo(
-                chat_id=chat_id,
-                photo=image_url,
-                caption=text,
-                parse_mode="Markdown"
-            )
-        else:
-            message = await context.bot.send_message(
-                chat_id=chat_id,
-                text=text,
-                parse_mode="Markdown"
-            )
-
-        context.user_data["token_preview_message_id"] = message.message_id
-        return True
-
-    except Exception as e:
-        logging.warning("Token Preview error: %s", e)
-        return False
-    
-async def copy_mint_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-
-    mint = context.user_data.get("mint")
-
-    if not mint:
-        await query.answer("Token address not found!", show_alert=True)
-        return
-
-    await query.answer(
-        f"Contract Address:\n{mint}",
-        show_alert=True
-    )
-
-def format_pct(value, kind):
-    try:
-        value = str(value).strip().replace("%", "").replace(",", ".")
-        number = float(value)
-
-        if kind == "tp":
-            if number <= 0:
-                return None
-            return f"+{number:g}%"
-
-        elif kind == "sl":
-            if number == 0:
-                return None
-            return f"-{abs(number):g}%"
-
-        elif kind == "token":
-            if number <= 0 or number > 100:
-                return None
-            return f"{number:g}%"
-
-        return None
-
-    except (ValueError, TypeError):
-        return None
-
-async def send_ui(update, context, text, buttons, is_new_message=False):
-    markup = InlineKeyboardMarkup(buttons)
-
-    try:
-        query = update.callback_query
-
-        # Callback: edit existing menu
-        if query:
-            try:
-                await query.edit_message_text(
-                    text,
-                    reply_markup=markup,
-                    parse_mode=ParseMode.MARKDOWN
-                )
-                context.user_data["trade_message_id"] = query.message.message_id
-                context.user_data["trade_chat_id"] = query.message.chat_id
-                return "AWAIT_TOKEN"
-            except Exception as e:
-                if "Message is not modified" in str(e):
-                    return "AWAIT_TOKEN"
-                raise
-
-        # Message update: edit the previous Trading UI
-        message_id = context.user_data.get("trade_message_id")
-        chat_id = context.user_data.get("trade_chat_id")
-
-        if message_id and chat_id:
-            try:
-                await context.bot.edit_message_text(
-                    chat_id=chat_id,
-                    message_id=message_id,
-                    text=text,
-                    reply_markup=markup,
-                    parse_mode=ParseMode.MARKDOWN
-                )
-                return "AWAIT_TOKEN"
-            except Exception as e:
-                if "Message is not modified" in str(e):
-                    return "AWAIT_TOKEN"
-
-         
-        # If no previous Trading UI exists
-        message = await update.effective_chat.send_message(
-            text,
-            reply_markup=markup,
-            parse_mode=ParseMode.MARKDOWN
-        )
-
-        context.user_data["trade_message_id"] = message.message_id
-        context.user_data["trade_chat_id"] = message.chat_id
-
-        return "AWAIT_TOKEN"
-
-    except Exception:
-        import logging
-        logging.exception("send_ui error")
-        raise
-        
-#=========== 1. MAIN TRADE MENU =================
-
-
-async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    query = update.callback_query
-    if query:
-        await query.answer()
-
-    context.user_data.clear()
-    context.user_data["trade_mode"] = "market"
-    context.user_data["side"] = "buy"
-    context.user_data["toggle"] = "mcap"
-    context.user_data["selected_amt"] = "$5"
-    context.user_data["slip"] = 1.0
-    context.user_data["tps"] = [
-    {"pct": "Not Set", "token": "00%"}
-    ]
-    context.user_data["sl"] = "Not Set"
-    context.user_data["sl_token_pct"] = "00%"
-
-    text = "Please Send the **Token Mint Address** you want to trade:"
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("⬅️ Back", callback_data="back")]
-    ])
-
-    if query:
-        message = await query.edit_message_text(
-            text,
-            reply_markup=keyboard,
-            parse_mode=ParseMode.MARKDOWN
-        )
-    else:
-        message = await update.effective_message.reply_text(
-            text,
-            reply_markup=keyboard,
-            parse_mode=ParseMode.MARKDOWN
-        )
-
-    context.user_data["trade_prompt_id"] = message.message_id
-    context.user_data["trade_chat_id"] = message.chat_id
-    context.user_data["trade_message_id"] = None
-
-    return "AWAIT_TOKEN"
-    
-           
-
-async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    query = update.callback_query
-    await query.answer()
-
-    # Delete Token Dashboard
-    preview_id = context.user_data.get("token_preview_message_id")
-
-    if preview_id:
-        try:
-            await context.bot.delete_message(
-                chat_id=update.effective_chat.id,
-                message_id=preview_id
-            )
-        except Exception:
-            pass
-
-    context.user_data.pop("token_preview_message_id", None)
-
-    # Return to main Trade Menu
-    return await trade_menu(update, context)
-    
-
-async def receive_token_address(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+ontextTypes.DEFAULT_TYPE) -> str:
     try:
         mint = update.message.text.strip()
 
@@ -547,21 +296,11 @@ async def select_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
 
     context.user_data["selected_amt"] = query.data.replace("val_", "")
 
-    # Delete old Token Information preview
-    preview_id = context.user_data.get("token_preview_message_id")
-    if preview_id:
-        try:
-            await context.bot.delete_message(
-                chat_id=update.effective_chat.id,
-                message_id=preview_id
-            )
-        except Exception:
-            pass
-
-    # Send updated Token Information
+    # Update existing Token Dashboard
     await send_token_preview(update, context)
 
-    return "AWAIT_TOKEN"
+    # Refresh Trade Menu so the checkmark moves
+    return await refresh_ui(update, context)
 
 
 async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
@@ -586,22 +325,12 @@ async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     context.user_data["selected_amt"] = f"${value:g}"
 
-    # Delete old Token Information preview
-    preview_id = context.user_data.get("token_preview_message_id")
-    if preview_id:
-        try:
-            await context.bot.delete_message(
-                chat_id=update.effective_chat.id,
-                message_id=preview_id
-            )
-        except Exception:
-            pass
-
-    # Send updated Token Information only
+    # Update existing Token Dashboard
     await send_token_preview(update, context)
 
-    return "AWAIT_TOKEN"
-    
+    # Refresh existing Trade Menu
+    return await refresh_ui(update, context)    
+
 # ==================================
 # TP & SL LOGIC - KEEP TRADE MENU VISIBLE
 # ==================================
