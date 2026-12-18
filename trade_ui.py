@@ -888,35 +888,46 @@ async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     
     
 # --- ADD/REMOVE TP ---
+
 async def add_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
-    await query.answer()
-    
+
     tps = context.user_data.get("tps", [])
-    
+
     current_total = 0
     for tp in tps:
-        if tp['token'] != '00%':
-            current_total += float(tp['token'].replace('%', ''))
-            
-    if current_total >= 100:
-        await query.answer("❌ You have already allocated 100% of your tokens.", show_alert=True)
+        token = tp.get("token", "00%")
+        if token != "00%":
+            current_total += float(token.replace("%", ""))
+
+    if len(tps) >= 3:
+        await query.answer("Maximum 3 TP allowed.", show_alert=True)
         return "AWAIT_TOKEN"
-        
+
+    if current_total >= 100:
+        await query.answer(
+            "You have already allocated 100% of your tokens.",
+            show_alert=True
+        )
+        return "AWAIT_TOKEN"
+
+    await query.answer()
+
     tps.append({"pct": "Not Set", "token": "00%"})
     context.user_data["tps"] = tps
-    
+
     return await refresh_ui(update, context)
 
 async def remove_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
+
     tps = context.user_data.get("tps", [])
-    
+
     if len(tps) > 1:
-        tps.pop() 
+        tps.pop()
         context.user_data["tps"] = tps
-        
+
     return await refresh_ui(update, context)
 
 # --- OTHER HANDLERS ---
