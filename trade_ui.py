@@ -738,7 +738,7 @@ async def custom_amount_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 async def edit_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
-    await query.answer()
+    await query.answer("Send TP Price (%)", show_alert=True)
 
     idx = int(query.data.replace("edit_tp_", ""))
     tps = context.user_data.get("tps", [])
@@ -830,7 +830,7 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     # ---------- SL START ----------
 async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
-    await query.answer()
+    await query.answer("Send SL Price (%)", show_alert=True)
 
     context.user_data["trade_message_id"] = query.message.message_id
     context.user_data["trade_chat_id"] = query.message.chat_id
