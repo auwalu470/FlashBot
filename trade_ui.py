@@ -626,7 +626,8 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["toggle"] = "mcap"
     context.user_data["selected_amt"] = "$5"
     context.user_data["slip"] = 1.0
-    context.user_data["tps"] = []
+    context.user_data["tps"] = [
+    {"pct": "Not Set", "token": "00%"}]
     context.user_data["sl"] = "Not Set"
     context.user_data["sl_token_pct"] = "00%"
 
