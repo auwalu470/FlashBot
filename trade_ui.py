@@ -570,7 +570,27 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     context.user_data["trade_message_id"] = None
 
     return "AWAIT_TOKEN"
-        
+async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    # Delete Token Dashboard
+    preview_id = context.user_data.get("token_preview_message_id")
+
+    if preview_id:
+        try:
+            await context.bot.delete_message(
+                chat_id=update.effective_chat.id,
+                message_id=preview_id
+            )
+        except Exception:
+            pass
+
+    context.user_data.pop("token_preview_message_id", None)
+
+    # Return to main Trade Menu
+    return await trade_menu(update, context)        
+
 # ================= 3. HANDLERS =================
 
 async def custom_amount_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
