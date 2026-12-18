@@ -853,13 +853,13 @@ async def edit_sl_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE
 async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "sl")
 
+    if not val:
+        return "AWAIT_SL_PRICE"
+
     try:
         await update.message.delete()
     except Exception:
         pass
-
-    if not val:
-        return "AWAIT_SL_PRICE"
 
     context.user_data["temp_sl_price"] = val
     return "AWAIT_SL_TOKEN"
@@ -868,13 +868,13 @@ async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
 async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "token")
 
+    if not val:
+        return "AWAIT_SL_TOKEN"
+
     try:
         await update.message.delete()
     except Exception:
         pass
-
-    if not val:
-        return "AWAIT_SL_TOKEN"
 
     context.user_data["sl"] = context.user_data.get(
         "temp_sl_price", "Not Set"
@@ -884,7 +884,7 @@ async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data.pop("temp_sl_price", None)
 
     return await refresh_ui(update, context)
-                              
+    
     
 # --- ADD/REMOVE TP ---
 async def add_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
