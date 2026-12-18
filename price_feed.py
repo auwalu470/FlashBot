@@ -39,6 +39,8 @@ async def get_token_data(mint: str) -> dict:
                     return default_data
 
                 data = await response.json()
+                print("JUPITER STATUS:", response.status)
+                print("JUPITER RESPONSE:", str(data)[:3000])
 
                 if not isinstance(data, list):
                     return default_data
