@@ -809,27 +809,37 @@ async def edit_tp_token_start(update: Update, context: ContextTypes.DEFAULT_TYPE
 async def edit_tp_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "tp")
 
+    if not val:
+        await update.message.reply_text(
+            "❌ Invalid TP Price.\n"
+            "Please enter a number from 1% upwards."
+        )
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
+        return "AWAIT_TP_PRICE"
+
     try:
         await update.message.delete()
     except Exception:
         pass
-
-    if not val:
-        return "AWAIT_TP_PRICE"
 
     context.user_data["temp_tp_price"] = val
     return "AWAIT_TP_TOKEN"
 
-
 async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "token")
 
-    try:
-        await update.message.delete()
-    except Exception:
-        pass
-
     if not val:
+        await update.message.reply_text(
+            "❌ Invalid Token Allocation.\n"
+            "Enter a value between 1% and 100%."
+        )
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
         return "AWAIT_TP_TOKEN"
 
     new_token_val = float(val.replace("%", ""))
@@ -837,6 +847,11 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     tps = context.user_data.get("tps", [])
 
     if idx is None or idx < 0 or idx >= len(tps):
+        await update.message.reply_text("❌ TP session expired. Please try again.")
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
         return "AWAIT_TOKEN"
 
     current_total = 0
@@ -848,7 +863,21 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 current_total += float(token.replace("%", ""))
 
     if current_total + new_token_val > 100:
+        await update.message.reply_text(
+            f"❌ Total TP allocation cannot exceed 100%.\n"
+            f"Already allocated: {current_total}%.\n"
+            f"Maximum available: {100 - current_total}%."
+        )
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
         return "AWAIT_TP_TOKEN"
+
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
 
     tps[idx] = {
         "pct": context.user_data["temp_tp_price"],
@@ -860,8 +889,8 @@ async def edit_tp_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data.pop("editing_tp_index", None)
 
     return await refresh_ui(update, context)
-
-    # ---------- SL START ----------
+    
+# ---------- SL START ----------
 
 async def edit_sl_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
@@ -897,6 +926,14 @@ async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     val = format_pct(update.message.text, "sl")
 
     if not val:
+        await update.message.reply_text(
+            "❌ Invalid SL Price.\n"
+            "Please enter a value between 1% and 100%."
+        )
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
         return "AWAIT_SL_PRICE"
 
     try:
@@ -907,11 +944,18 @@ async def edit_sl_price_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data["temp_sl_price"] = val
     return "AWAIT_SL_TOKEN"
 
-
 async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     val = format_pct(update.message.text, "token")
 
     if not val:
+        await update.message.reply_text(
+            "❌ Invalid SL Token Allocation.\n"
+            "Enter a value between 1% and 100%."
+        )
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
         return "AWAIT_SL_TOKEN"
 
     try:
@@ -927,7 +971,6 @@ async def edit_sl_token_save(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data.pop("temp_sl_price", None)
 
     return await refresh_ui(update, context)
-    
     
 # --- ADD/REMOVE TP ---
 
