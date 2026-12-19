@@ -512,7 +512,6 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     mint = context.user_data.get("mint", "")
     side = context.user_data.get("side", "buy")
     toggle = context.user_data.get("toggle", "mcap")
-    slip = context.user_data.get("slip", 1.0)
     sl = context.user_data.get("sl", "Not Set")
     sl_token_pct = context.user_data.get("sl_token_pct", "00%")
     tps = context.user_data.get("tps", [])
@@ -601,20 +600,12 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
 
     buttons.append(row_add)
 
-    # Slippage and bottom menu
-    buttons += [
-        [
-            InlineKeyboardButton("➖", callback_data="dec_slip"),
-            InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"),
-            InlineKeyboardButton("➕", callback_data="inc_slip")
-        ],
-        [
-            InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"),
-            InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"),
-            InlineKeyboardButton("🔄", callback_data="refresh_ui")
-        ]
-    ]
-
+    # Bottom menu
+buttons.append([
+    InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"),
+    InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"),
+    InlineKeyboardButton("🔄", callback_data="refresh_ui")
+])
     await send_ui(update, context, header, buttons, is_new_message)
 
     return "AWAIT_TOKEN"
