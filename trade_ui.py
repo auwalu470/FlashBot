@@ -992,6 +992,19 @@ async def add_tp_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> st
     tps.append({"pct": "Not Set", "token": "00%"})
     context.user_data["tps"] = tps
 
+    idx = len(tps) - 1
+    context.user_data["editing_tp_index"] = idx
+
+    if context.user_data.get("trade_mode") == "limit":
+        await refresh_ui(update, context)
+
+        await query.message.reply_text(
+            f"🎯 Send LIMIT TP{idx + 1} Price (%).\n"
+            "Minimum: 1%. No upper limit."
+        )
+
+        return "AWAIT_TP_PRICE"
+
     return await refresh_ui(update, context)
 
 async def remove_tp_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
