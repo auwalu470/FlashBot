@@ -5,6 +5,7 @@ from price_feed import get_token_price
 from trade_engine import buy_with_usdc, sell_to_usdc
 from notification_service import notify
 
+
 async def init_limit_db():
     async with aiosqlite.connect(DB_PATH) as db:
         await db.executescript("""
@@ -44,7 +45,7 @@ async def init_limit_db():
                 await db.execute(sql)
 
         await db.commit()
-        
+
 
 async def create_limit_order(
     user_id: int,
@@ -73,35 +74,25 @@ async def create_limit_order(
     now = datetime.now(timezone.utc).isoformat()
 
     async with aiosqlite.connect(DB_PATH) as db:
-        
         await db.execute("""
-          INSERT INTO limit_orders (
-        user_id, side, token_mint, token_symbol,
-        amount_usdc, amount_tokens, entry_mcap,
-        tp_data, sl_price, sl_token_pct,
-        status, created_at
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
-""", (
-    user_id,
-    side,
-    token_mint,
-    token_symbol,
-    amount_usdc,
-    amount_tokens,
-    entry_mcap,
-    tp_data,
-    sl_price,
-    sl_token_pct,
-    now
-))
-user_id,
+            INSERT INTO limit_orders (
+                user_id, side, token_mint, token_symbol,
+                amount_usdc, amount_tokens, entry_mcap,
+                tp_data, sl_price, sl_token_pct,
+                status, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+        """, (
+            user_id,
             side,
             token_mint,
             token_symbol,
             amount_usdc,
             amount_tokens,
             entry_mcap,
+            tp_data,
+            sl_price,
+            sl_token_pct,
             now
         ))
         await db.commit()
