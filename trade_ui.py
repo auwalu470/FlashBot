@@ -11,6 +11,68 @@ from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
 
+from decimal import Decimal, InvalidOperation
+import re
+
+async def edit_entry_mcap_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    context.user_data["trade_chat_id"] = query.message.chat_id
+    context.user_data["trade_message_id"] = query.message.message_id
+
+    await query.message.reply_text(
+        "📊 **Enter Entry Mcap**\n\n"
+        "Example: `30` or `40.15`\n"
+        "Enter numbers only.",
+        parse_mode=ParseMode.MARKDOWN
+    )
+
+    return "AWAIT_ENTRY_MCAP"
+
+
+async def edit_entry_mcap_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    raw = update.message.text.strip()
+
+    # Accept numbers such as 30 or 40.15 only
+    if not re.fullmatch(r"\d+(?:\.\d+)?", raw):
+        await update.message.reply_text(
+            "❌ Invalid Entry Mcap.\n"
+            "Enter numbers only, e.g. 30 or 40.15."
+        )
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
+        return "AWAIT_ENTRY_MCAP"
+
+    try:
+        value = Decimal(raw)
+
+        if not value.is_finite() or value <= 0:
+            raise InvalidOperation
+
+        formatted = f"{value:.2f}K"
+
+    except (InvalidOperation, ValueError):
+        await update.message.reply_text(
+            "❌ Invalid Entry Mcap. Try again."
+        )
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
+        return "AWAIT_ENTRY_MCAP"
+
+    context.user_data["entry_mcap"] = formatted
+
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
+
+    return await refresh_ui(update, context)
+    
 
 from decimal import Decimal, InvalidOperation
 
@@ -506,51 +568,24 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
 
 
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
-    from decimal import Decimal, InvalidOperation
-
     symbol = context.user_data.get("symbol", "TOKEN")
     mint = context.user_data.get("mint", "")
     side = context.user_data.get("side", "buy")
-    toggle = context.user_data.get("toggle", "mcap")
+
     sl = context.user_data.get("sl", "Not Set")
     sl_token_pct = context.user_data.get("sl_token_pct", "00%")
     tps = context.user_data.get("tps", [])
 
     selected_amt = context.user_data.get("selected_amt", "$5")
     balance_text = context.user_data.get("balance_text", "Unknown")
+    entry_mcap = context.user_data.get("entry_mcap", "Not Set")
 
-    mcap = context.user_data.get("mcap", 0)
-    price = context.user_data.get("price", 0)
+    header = (
+        f"**{side.upper()} LIMIT {symbol}**\n\n"
+        f"**Buy Amount Selected ({selected_amt})**\n"
+        f"**Available Balance {balance_text}**"
+    )
 
-    # Header: Mcap ko Price
-    if toggle == "mcap":
-        try:
-            value = Decimal(str(mcap or 0))
-            display_val = f"${value:,.0f}" if value > 0 else "Unknown"
-        except (ValueError, TypeError, InvalidOperation):
-            display_val = "Unknown"
-
-        header = (
-            f"**{side.upper()} LIMIT {symbol}**\n"
-            f"Current Mcap: {display_val}\n\n"
-            f"**Buy Amount Selected ({selected_amt})**\n"
-            f"**Available Balance {balance_text}**"
-        )
-
-    else:
-        try:
-            value = Decimal(str(price or 0))
-            display_val = f"${value:.6f}" if value > 0 else "Unknown"
-        except (ValueError, TypeError, InvalidOperation):
-            display_val = "Unknown"
-
-        header = (
-            f"**{side.upper()} LIMIT {symbol}**\n"
-            f"Current Price: {display_val} [↔️]\n\n"
-            f"Expiry: 8h"
-        )
-
-    # Main buttons
     buttons = [
         [
             InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"),
@@ -565,17 +600,36 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
                 "🔴 Sell" if side == "sell" else "Sell",
                 callback_data="side_sell"
             )
+        ],
+        [
+            InlineKeyboardButton("$5", callback_data="val_5"),
+            InlineKeyboardButton("$10", callback_data="val_10"),
+            InlineKeyboardButton("$15", callback_data="val_15"),
+            InlineKeyboardButton("$20", callback_data="val_20"),
+            InlineKeyboardButton("✏️", callback_data="custom_input_amt")
+        ],
+        [
+            InlineKeyboardButton(
+                f"Entry Mcap: {entry_mcap}",
+                callback_data="edit_entry_mcap"
+            )
         ]
     ]
 
-    # Take Profit buttons
+    # Take Profit
     tp_buttons = await generate_tp_buttons(context)
     buttons.extend(tp_buttons)
 
-    # Stop Loss buttons
+    # Stop Loss
     buttons.append([
-        InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="edit_sl"),
-        InlineKeyboardButton(sl_token_pct, callback_data="edit_sl_token")
+        InlineKeyboardButton(
+            f"🛑 SL: {sl}",
+            callback_data="edit_sl"
+        ),
+        InlineKeyboardButton(
+            sl_token_pct,
+            callback_data="edit_sl_token"
+        )
     ])
 
     # Add / Remove TP and Chart
@@ -601,11 +655,12 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     buttons.append(row_add)
 
     # Bottom menu
-buttons.append([
-    InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"),
-    InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"),
-    InlineKeyboardButton("🔄", callback_data="refresh_ui")
-])
+    buttons.append([
+        InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"),
+        InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"),
+        InlineKeyboardButton("🔄", callback_data="refresh_ui")
+    ])
+
     await send_ui(update, context, header, buttons, is_new_message)
 
     return "AWAIT_TOKEN"
