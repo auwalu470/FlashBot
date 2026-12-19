@@ -25,6 +25,7 @@ from settings_manager import init_settings_db
 from limit_order import init_limit_db, limit_engine
 from alert_service import init_alerts_db, alert_engine
 from whale_tracker import init_whale_db, whale_engine
+from tracker import init_tracker_db
 
 # Core Services
 from notification_service import set_bot
