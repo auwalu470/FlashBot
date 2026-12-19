@@ -316,7 +316,12 @@ def main():
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND,
                     edit_sl_token_save
-                ),
+            "AWAIT_LIMIT_SELL_AMOUNT": trade_menu_handlers() + [
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND,
+        limit_sell_amount_save
+    ),
+],   ),
             ],
 
             "AWAIT_ENTRY_MCAP": trade_menu_handlers() + [
