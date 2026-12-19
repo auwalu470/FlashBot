@@ -258,6 +258,7 @@ def main():
         ]
         
 
+    
     # ==================================
     # 3. TRADE CONVERSATION
     # ==================================
@@ -310,6 +311,13 @@ def main():
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND,
                     edit_sl_token_save
+                ),
+            ],
+
+            "AWAIT_ENTRY_MCAP": trade_menu_handlers() + [
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND,
+                    edit_entry_mcap_save
                 ),
             ],
         },
