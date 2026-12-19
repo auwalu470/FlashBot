@@ -103,3 +103,46 @@ async def get_token_balance(user_id: int, mint: str) -> int:
             return int(resp.value.amount)
         except Exception:
             return 0
+    
+async def get_token_balance_info(user_id: int, mint: str) -> dict:
+    pk_b58 = await get_wallet(user_id)
+
+    if not pk_b58:
+        return {
+            "success": False,
+            "error": "No wallet linked."
+        }
+
+    try:
+        keypair = Keypair.from_base58_string(pk_b58)
+        mint_pubkey = PublicKey.from_string(mint)
+
+        ata = get_associated_token_address(
+            keypair.pubkey(),
+            mint_pubkey
+        )
+
+        async with AsyncClient(
+            SOLANA_RPC_URL,
+            commitment=Confirmed
+        ) as client:
+
+            resp = await client.get_token_account_balance(ata)
+
+            raw_amount = int(resp.value.amount)
+            decimals = int(resp.value.decimals)
+            ui_amount = float(resp.value.ui_amount or 0)
+
+            return {
+                "success": True,
+                "raw_amount": raw_amount,
+                "decimals": decimals,
+                "ui_amount": ui_amount
+            }
+
+    except Exception as e:
+        return {
+            "success": False,
+            "error": str(e)
+        }
+        
