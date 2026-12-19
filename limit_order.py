@@ -9,11 +9,40 @@ async def init_limit_db():
     async with aiosqlite.connect(DB_PATH) as db:
         await db.executescript("""
             CREATE TABLE IF NOT EXISTS limit_orders (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, side TEXT, token_mint TEXT, token_symbol TEXT,
-                amount_usdc REAL, amount_tokens INTEGER, limit_price_usd REAL, status TEXT DEFAULT 'active',
-                tx_signature TEXT, error_msg TEXT, expires_at TEXT, created_at TEXT NOT NULL
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                side TEXT,
+                token_mint TEXT,
+                token_symbol TEXT,
+                amount_usdc REAL,
+                amount_tokens INTEGER,
+                limit_price_usd REAL,
+                entry_mcap REAL,
+                tp_data TEXT DEFAULT '[]',
+                sl_price TEXT DEFAULT 'Not Set',
+                sl_token_pct TEXT DEFAULT '00%',
+                status TEXT DEFAULT 'active',
+                tx_signature TEXT,
+                error_msg TEXT,
+                expires_at TEXT,
+                created_at TEXT NOT NULL
             );
         """)
+
+        async with db.execute("PRAGMA table_info(limit_orders)") as cursor:
+            columns = [row[1] for row in await cursor.fetchall()]
+
+        migrations = {
+            "entry_mcap": "ALTER TABLE limit_orders ADD COLUMN entry_mcap REAL",
+            "tp_data": "ALTER TABLE limit_orders ADD COLUMN tp_data TEXT DEFAULT '[]'",
+            "sl_price": "ALTER TABLE limit_orders ADD COLUMN sl_price TEXT DEFAULT 'Not Set'",
+            "sl_token_pct": "ALTER TABLE limit_orders ADD COLUMN sl_token_pct TEXT DEFAULT '00%'"
+        }
+
+        for column, sql in migrations.items():
+            if column not in columns:
+                await db.execute(sql)
+
         await db.commit()
         
 
@@ -44,15 +73,29 @@ async def create_limit_order(
     now = datetime.now(timezone.utc).isoformat()
 
     async with aiosqlite.connect(DB_PATH) as db:
+        
         await db.execute("""
-            INSERT INTO limit_orders (
-                user_id, side, token_mint, token_symbol,
-                amount_usdc, amount_tokens, limit_price_usd,
-                status, created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)
-        """, (
-            user_id,
+          INSERT INTO limit_orders (
+        user_id, side, token_mint, token_symbol,
+        amount_usdc, amount_tokens, entry_mcap,
+        tp_data, sl_price, sl_token_pct,
+        status, created_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+""", (
+    user_id,
+    side,
+    token_mint,
+    token_symbol,
+    amount_usdc,
+    amount_tokens,
+    entry_mcap,
+    tp_data,
+    sl_price,
+    sl_token_pct,
+    now
+))
+user_id,
             side,
             token_mint,
             token_symbol,
