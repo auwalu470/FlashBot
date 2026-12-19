@@ -65,6 +65,7 @@ async def edit_entry_mcap_save(update: Update, context: ContextTypes.DEFAULT_TYP
         return "AWAIT_ENTRY_MCAP"
 
     context.user_data["entry_mcap"] = formatted
+    context.user_data["entry_mcap_value"] = float(value * Decimal("1000"))
 
     try:
         await update.message.delete()
