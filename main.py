@@ -168,6 +168,7 @@ async def post_init(app):
     await init_security_db()
     await init_settings_db()
     await init_limit_db()
+    await init_tracker_db()
     await init_alerts_db()
     await init_whale_db()
 
