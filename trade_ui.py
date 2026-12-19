@@ -503,51 +503,55 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         )
         return "AWAIT_TOKEN"
 
+
 async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_new_message=False):
-    try:
-        from decimal import Decimal, InvalidOperation
+    from decimal import Decimal, InvalidOperation
 
-        symbol = context.user_data.get("symbol", "TOKEN")
-        mint = context.user_data.get("mint", "")
-        side = context.user_data.get("side", "buy")
-        toggle = context.user_data.get("toggle", "mcap")
-        slip = context.user_data.get("slip", 1.0)
-        sl = context.user_data.get("sl", "Not Set")
-        sl_token_pct = context.user_data.get("sl_token_pct", "00%")
-        tps = context.user_data.get("tps", [])
+    symbol = context.user_data.get("symbol", "TOKEN")
+    mint = context.user_data.get("mint", "")
+    side = context.user_data.get("side", "buy")
+    toggle = context.user_data.get("toggle", "mcap")
+    slip = context.user_data.get("slip", 1.0)
+    sl = context.user_data.get("sl", "Not Set")
+    sl_token_pct = context.user_data.get("sl_token_pct", "00%")
+    tps = context.user_data.get("tps", [])
 
-        mcap = context.user_data.get("mcap", 0)
-        price = context.user_data.get("price", 0)
+    selected_amt = context.user_data.get("selected_amt", "$5")
+    balance_text = context.user_data.get("balance_text", "Unknown")
 
-        
-        if toggle == "mcap":
-            try:
-                value = Decimal(str(mcap or 0))
-                display_val = f"${value:,.0f}" if value > 0 else "Unknown"
-            except (ValueError, TypeError, InvalidOperation):
-                display_val = "Unknown"
+    mcap = context.user_data.get("mcap", 0)
+    price = context.user_data.get("price", 0)
 
-            header = (
-                f"**{side.upper()} LIMIT {symbol}**\n"
-                f"Current Mcap: {display_val}\n\n"
-                f"**Buy Amount Selected ({selected_amt})**\n"
-                f"**Available Balance {balance_text}**"
-            )
-         else:
-            try:
-                value = Decimal(str(price or 0))
-                display_val = f"${value:.6f}" if value > 0 else "Unknown"
-            except (ValueError, TypeError, InvalidOperation):
-                display_val = "Unknown"
+    # Header: Mcap ko Price
+    if toggle == "mcap":
+        try:
+            value = Decimal(str(mcap or 0))
+            display_val = f"${value:,.0f}" if value > 0 else "Unknown"
+        except (ValueError, TypeError, InvalidOperation):
+            display_val = "Unknown"
 
-            header = (
-                f"**{side.upper()} LIMIT {symbol}**\n"
-                f"Current Price: {display_val} [↔️]\n\n"
-                f"Expiry: 8h"
-            )
-            
+        header = (
+            f"**{side.upper()} LIMIT {symbol}**\n"
+            f"Current Mcap: {display_val}\n\n"
+            f"**Buy Amount Selected ({selected_amt})**\n"
+            f"**Available Balance {balance_text}**"
+        )
 
-       buttons = [
+    else:
+        try:
+            value = Decimal(str(price or 0))
+            display_val = f"${value:.6f}" if value > 0 else "Unknown"
+        except (ValueError, TypeError, InvalidOperation):
+            display_val = "Unknown"
+
+        header = (
+            f"**{side.upper()} LIMIT {symbol}**\n"
+            f"Current Price: {display_val} [↔️]\n\n"
+            f"Expiry: 8h"
+        )
+
+    # Main buttons
+    buttons = [
         [
             InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"),
             InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")
@@ -563,59 +567,57 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
             )
         ]
     ]
-    
-        tp_buttons = await generate_tp_buttons(context)
-        buttons.extend(tp_buttons)
 
-        buttons.append([
-            InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="edit_sl"),
-            InlineKeyboardButton(sl_token_pct, callback_data="edit_sl_token")
-        ])
+    # Take Profit buttons
+    tp_buttons = await generate_tp_buttons(context)
+    buttons.extend(tp_buttons)
 
-        row_add = []
+    # Stop Loss buttons
+    buttons.append([
+        InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="edit_sl"),
+        InlineKeyboardButton(sl_token_pct, callback_data="edit_sl_token")
+    ])
 
-        if len(tps) < 3:
-            row_add.append(
-                InlineKeyboardButton("＋ Add TP", callback_data="add_tp")
-            )
+    # Add / Remove TP and Chart
+    row_add = []
 
-        if len(tps) > 1:
-            row_add.append(
-                InlineKeyboardButton("－ Remove TP", callback_data="remove_tp")
-            )
-
+    if len(tps) < 3:
         row_add.append(
-            InlineKeyboardButton(
-                "📊 Chart",
-                url=f"https://dexscreener.com/solana/{mint}"
-            )
+            InlineKeyboardButton("＋ Add TP", callback_data="add_tp")
         )
 
-        buttons.append(row_add)
+    if len(tps) > 1:
+        row_add.append(
+            InlineKeyboardButton("－ Remove TP", callback_data="remove_tp")
+        )
 
-        buttons += [
-            [
-                InlineKeyboardButton("➖", callback_data="dec_slip"),
-                InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"),
-                InlineKeyboardButton("➕", callback_data="inc_slip")
-            ],
-            [
-                InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"),
-                InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"),
-                InlineKeyboardButton("🔄", callback_data="refresh_ui")
-            ]
+    row_add.append(
+        InlineKeyboardButton(
+            "📊 Chart",
+            url=f"https://dexscreener.com/solana/{mint}"
+        )
+    )
+
+    buttons.append(row_add)
+
+    # Slippage and bottom menu
+    buttons += [
+        [
+            InlineKeyboardButton("➖", callback_data="dec_slip"),
+            InlineKeyboardButton(f"Slippage: {slip}%", callback_data="noop"),
+            InlineKeyboardButton("➕", callback_data="inc_slip")
+        ],
+        [
+            InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"),
+            InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"),
+            InlineKeyboardButton("🔄", callback_data="refresh_ui")
         ]
+    ]
 
-        await send_ui(update, context, header, buttons, is_new_message)
+    await send_ui(update, context, header, buttons, is_new_message)
 
-        return "AWAIT_TOKEN"
-
-    except Exception as e:
-        await update.effective_message.reply_text(
-            f"❌ Error: `{e}`",
-            parse_mode=ParseMode.MARKDOWN
-        )
-        return "AWAIT_TOKEN"
+    return "AWAIT_TOKEN"
+    
 async def refresh_ui(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
