@@ -261,31 +261,49 @@ def main():
     # 3. TRADE CONVERSATION
     # ==================================
 
-    trade_conv = ConversationHandler(
-        entry_points=[
-            CallbackQueryHandler(trade_menu, pattern="^trade_menu$")
-        ],
-        states={
-            "AWAIT_TOKEN": trade_menu_handlers() + [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_token_address),
-            ],
-            "AWAIT_CUSTOM_AMT": [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, custom_amount_save),
-            ],
-            "AWAIT_TP_PRICE": [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, edit_tp_price_save),
-            ],
-            "AWAIT_TP_TOKEN": [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, edit_tp_token_save),
-            ],
-            "AWAIT_SL_PRICE": [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, edit_sl_price_save),
-            ],
-            "AWAIT_SL_TOKEN": [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, edit_sl_token_save),
-            ],
-        },
-        fallbacks=[
+    states={
+    "AWAIT_TOKEN": trade_menu_handlers() + [
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND,
+            receive_token_address
+        ),
+    ],
+
+    "AWAIT_CUSTOM_AMT": [
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND,
+            custom_amount_save
+        ),
+    ],
+
+    "AWAIT_TP_PRICE": trade_menu_handlers() + [
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND,
+            edit_tp_price_save
+        ),
+    ],
+
+    "AWAIT_TP_TOKEN": trade_menu_handlers() + [
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND,
+            edit_tp_token_save
+        ),
+    ],
+
+    "AWAIT_SL_PRICE": trade_menu_handlers() + [
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND,
+            edit_sl_price_save
+        ),
+    ],
+
+    "AWAIT_SL_TOKEN": trade_menu_handlers() + [
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND,
+            edit_sl_token_save
+        ),
+    ],
+},    fallbacks=[
             CommandHandler("cancel", cancel_conv),
         ],
         allow_reentry=True,
