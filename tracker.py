@@ -3,6 +3,26 @@ from datetime import datetime, timezone
 from config import DB_PATH
 from price_feed import get_token_price
 
+async def init_tracker_db():
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS positions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                token_mint TEXT NOT NULL,
+                token_symbol TEXT NOT NULL,
+                amount_raw TEXT NOT NULL,
+                amount_ui REAL NOT NULL,
+                avg_buy_price_usd REAL NOT NULL,
+                total_cost_usdc REAL NOT NULL,
+                realized_pnl_usdc REAL DEFAULT 0,
+                opened_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(user_id, token_mint)
+            )
+        """)
+
+        await db.commit()
 async def record_buy(user_id, token_mint, token_symbol, amount_raw, amount_ui, price_usd, total_cost_usdc):
     now = datetime.now(timezone.utc).isoformat()
     async with aiosqlite.connect(DB_PATH) as db:
