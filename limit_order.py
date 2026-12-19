@@ -15,6 +15,56 @@ async def init_limit_db():
             );
         """)
         await db.commit()
+        
+
+async def create_limit_order(
+    user_id: int,
+    side: str,
+    token_mint: str,
+    token_symbol: str,
+    entry_mcap: float,
+    amount_usdc: float = 0,
+    amount_tokens: int = 0,
+    tp_data: str = "[]",
+    sl_price: str = "Not Set",
+    sl_token_pct: str = "00%"
+):
+    if side not in ("buy", "sell"):
+        return {"success": False, "error": "Invalid side"}
+
+    if entry_mcap <= 0:
+        return {"success": False, "error": "Invalid Entry Mcap"}
+
+    if side == "buy" and amount_usdc <= 0:
+        return {"success": False, "error": "Invalid USDC amount"}
+
+    if side == "sell" and amount_tokens <= 0:
+        return {"success": False, "error": "Invalid token amount"}
+
+    now = datetime.now(timezone.utc).isoformat()
+
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("""
+            INSERT INTO limit_orders (
+                user_id, side, token_mint, token_symbol,
+                amount_usdc, amount_tokens, limit_price_usd,
+                status, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)
+        """, (
+            user_id,
+            side,
+            token_mint,
+            token_symbol,
+            amount_usdc,
+            amount_tokens,
+            entry_mcap,
+            now
+        ))
+        await db.commit()
+
+    return {"success": True}
+    
 
 class LimitOrderEngine:
     def __init__(self): self.running = False
