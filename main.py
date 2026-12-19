@@ -319,9 +319,9 @@ trade_conv = ConversationHandler(
     ],
 
     allow_reentry=True,
-)
+    )
 
-app.add_handler(trade_conv)
+    app.add_handler(trade_conv)
 
     # ==================================
     # 4. SETTINGS CONVERSATION
