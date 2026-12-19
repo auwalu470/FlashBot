@@ -250,6 +250,7 @@ def main():
             CallbackQueryHandler(select_amount, pattern="^val_"),
             CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"),
             CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
+            CallbackQueryHandler(confirm_limit, pattern="^confirm_limit$"),
             CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
             CallbackQueryHandler(noop_handler, pattern="^noop$"),
             CallbackQueryHandler(show_chart, pattern="^chart$"),
