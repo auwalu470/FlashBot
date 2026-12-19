@@ -581,11 +581,20 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     balance_text = context.user_data.get("balance_text", "Unknown")
     entry_mcap = context.user_data.get("entry_mcap", "Not Set")
 
-    header = (
-        f"**{side.upper()} LIMIT {symbol}**\n\n"
-        f"**Buy Amount Selected ({selected_amt})**\n"
-        f"**Available Balance {balance_text}**"
-    )
+    if side == "buy":
+        header = (
+            f"**BUY LIMIT {symbol}**\n\n"
+            f"**Buy Amount Selected ({selected_amt})**\n"
+            f"**Available Balance {balance_text}**"
+        )
+    else:
+        quantity = context.user_data.get(
+            "limit_sell_amount_ui", "Not Set"
+        )
+        header = (
+            f"**SELL LIMIT {symbol}**\n\n"
+            f"**Token Quantity: {quantity}**"
+        )
 
     buttons = [
         [
@@ -601,39 +610,40 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
                 "🔴 Sell" if side == "sell" else "Sell",
                 callback_data="side_sell"
             )
-        ],
-        [
+        ]
+    ]
+
+    if side == "buy":
+        buttons.append([
             InlineKeyboardButton("$5", callback_data="val_5"),
             InlineKeyboardButton("$10", callback_data="val_10"),
             InlineKeyboardButton("$15", callback_data="val_15"),
             InlineKeyboardButton("$20", callback_data="val_20"),
             InlineKeyboardButton("✏️", callback_data="custom_input_amt")
-        ],
-        [
+        ])
+    else:
+        buttons.append([
             InlineKeyboardButton(
-                f"Entry Mcap: {entry_mcap}",
-                callback_data="edit_entry_mcap"
+                f"Token Qty: {context.user_data.get('limit_sell_amount_ui', 'Set Quantity')}",
+                callback_data="edit_limit_sell_amount"
             )
-        ]
-    ]
+        ])
 
-    # Take Profit
-    tp_buttons = await generate_tp_buttons(context)
-    buttons.extend(tp_buttons)
-
-    # Stop Loss
     buttons.append([
         InlineKeyboardButton(
-            f"🛑 SL: {sl}",
-            callback_data="edit_sl"
-        ),
-        InlineKeyboardButton(
-            sl_token_pct,
-            callback_data="edit_sl_token"
+            f"Entry Mcap: {entry_mcap}",
+            callback_data="edit_entry_mcap"
         )
     ])
 
-    # Add / Remove TP and Chart
+    tp_buttons = await generate_tp_buttons(context)
+    buttons.extend(tp_buttons)
+
+    buttons.append([
+        InlineKeyboardButton(f"🛑 SL: {sl}", callback_data="edit_sl"),
+        InlineKeyboardButton(sl_token_pct, callback_data="edit_sl_token")
+    ])
+
     row_add = []
 
     if len(tps) < 3:
@@ -655,7 +665,6 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
 
     buttons.append(row_add)
 
-    # Bottom menu
     buttons.append([
         InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"),
         InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"),
@@ -666,6 +675,94 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
 
     return "AWAIT_TOKEN"
     
+
+async def limit_sell_amount_start(update, context):
+    query = update.callback_query
+    await query.answer()
+
+    mint = context.user_data.get("mint", "")
+    if not mint:
+        return "AWAIT_TOKEN"
+
+    info = await get_token_balance_info(
+        query.from_user.id, mint
+    )
+
+    if not info.get("success"):
+        await query.message.reply_text(
+            "❌ Unable to read token balance."
+        )
+        return "AWAIT_TOKEN"
+
+    context.user_data["limit_sell_balance"] = info["ui_amount"]
+    context.user_data["limit_sell_decimals"] = info["decimals"]
+
+    await query.message.reply_text(
+        f"Enter the token quantity you want to sell.\n"
+        f"Available: {info['ui_amount']}"
+    )
+
+    return "AWAIT_LIMIT_SELL_AMOUNT"
+
+
+async def limit_sell_amount_save(update, context):
+    raw = update.message.text.strip().replace(",", "")
+
+    try:
+        amount = Decimal(raw)
+
+        if not amount.is_finite() or amount <= 0:
+            raise InvalidOperation
+
+        mint = context.user_data.get("mint", "")
+        info = await get_token_balance_info(
+            update.effective_user.id, mint
+        )
+
+        if not info.get("success"):
+            raise ValueError("Unable to read wallet balance")
+
+        decimals = int(info["decimals"])
+        available = Decimal(str(info["ui_amount"]))
+
+        if amount > available:
+            await update.message.reply_text(
+                f"❌ Insufficient token balance.\n"
+                f"Available: {available}"
+            )
+            try:
+                await update.message.delete()
+            except Exception:
+                pass
+            return "AWAIT_LIMIT_SELL_AMOUNT"
+
+        multiplier = Decimal(10) ** decimals
+        raw_amount = amount * multiplier
+
+        if raw_amount != raw_amount.to_integral_value():
+            raise InvalidOperation
+
+        context.user_data["limit_sell_amount_ui"] = str(amount)
+        context.user_data["limit_sell_amount_raw"] = int(raw_amount)
+
+    except (InvalidOperation, ValueError):
+        await update.message.reply_text(
+            "❌ Invalid quantity. Enter a valid token amount."
+        )
+        try:
+            await update.message.delete()
+        except Exception:
+            pass
+        return "AWAIT_LIMIT_SELL_AMOUNT"
+
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
+
+    return await refresh_ui(update, context)
+    
+
 async def refresh_ui(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
