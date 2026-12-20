@@ -126,7 +126,7 @@ class LimitOrderEngine:
 
     
     async def _check_all(self):
-    now = datetime.now(timezone.utc).isoformat()
+      now = datetime.now(timezone.utc).isoformat()
 
     async with aiosqlite.connect(DB_PATH) as db:
         db.row_factory = aiosqlite.Row
