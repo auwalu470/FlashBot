@@ -1,4 +1,5 @@
 import re
+import json
 import asyncio
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
@@ -10,6 +11,7 @@ from tracker import record_buy, record_sell
 from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
+from limit_order import create_limit_order
 
 from decimal import Decimal, InvalidOperation
 import re
@@ -1264,7 +1266,6 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
                     "❌ No token balance available in your wallet."
                 )
                 return ConversationHandler.END
-
             amount_tokens = int(token_balance * sell_pct / 100)
 
             if amount_tokens <= 0:
@@ -1305,6 +1306,112 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         )
         return ConversationHandler.END
             
+async def confirm_limit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    query = update.callback_query
+    await query.answer()
+
+    uid = query.from_user.id
+    mint = context.user_data.get("mint")
+    symbol = context.user_data.get("symbol", "TOKEN")
+    side = context.user_data.get("side", "buy")
+
+    entry_mcap = context.user_data.get("entry_mcap_value")
+
+    if not mint:
+        await query.message.reply_text("❌ Missing token address.")
+        return ConversationHandler.END
+
+    if side not in ("buy", "sell"):
+        await query.message.reply_text("❌ Invalid order side.")
+        return ConversationHandler.END
+
+    if not entry_mcap or float(entry_mcap) <= 0:
+        await query.message.reply_text("❌ Please set Entry Mcap first.")
+        return ConversationHandler.END
+
+    amount_usdc = 0
+    amount_tokens = 0
+
+    if side == "buy":
+        amount_str = str(
+            context.user_data.get("selected_amt", "$5")
+        ).replace("$", "").strip()
+
+        try:
+            amount_usdc = float(amount_str)
+            if amount_usdc <= 0:
+                raise ValueError
+        except ValueError:
+            await query.message.reply_text("❌ Invalid Buy Amount.")
+            return "AWAIT_TOKEN"
+
+    else:
+        amount_tokens = int(
+            context.user_data.get("limit_sell_amount_raw", 0)
+        )
+
+        if amount_tokens <= 0:
+            await query.message.reply_text(
+                "❌ Please enter a valid Token Quantity first."
+            )
+            return "AWAIT_TOKEN"
+
+    tps = context.user_data.get(
+        "tps",
+        [{"pct": "Not Set", "token": "00%"}]
+    )
+
+    tp_data = json.dumps(tps)
+
+    sl_price = str(context.user_data.get("sl", "Not Set"))
+    sl_token_pct = str(context.user_data.get("sl_token_pct", "00%"))
+
+    try:
+        await query.edit_message_text(
+            "⏳ Creating Limit Order...\nPlease wait."
+        )
+
+        result = await create_limit_order(
+            user_id=uid,
+            side=side,
+            token_mint=mint,
+            token_symbol=symbol,
+            entry_mcap=float(entry_mcap),
+            amount_usdc=amount_usdc,
+            amount_tokens=amount_tokens,
+            tp_data=tp_data,
+            sl_price=sl_price,
+            sl_token_pct=sl_token_pct
+        )
+
+        if not result.get("success"):
+            await query.message.reply_text(
+                f"❌ Order failed: {result.get('error', 'Unknown error')}"
+            )
+            return "AWAIT_TOKEN"
+
+        await query.message.reply_text(
+            f"✅ LIMIT {side.upper()} ORDER CREATED\n\n"
+            f"Token: {symbol}\n"
+            f"Entry Mcap: {context.user_data.get('entry_mcap')}\n"
+            + (
+                f"Buy Amount: ${amount_usdc}"
+                if side == "buy"
+                else f"Token Quantity: {context.user_data.get('limit_sell_amount_ui')}"
+            )
+            + "\n\nOrder is now active and will be checked every 15 seconds."
+        )
+
+        return ConversationHandler.END
+
+    except Exception:
+        import logging
+        logging.exception("Limit order creation error")
+        await query.message.reply_text(
+            "❌ Could not create Limit Order. Please try again."
+        )
+        return "AWAIT_TOKEN"
+
 async def toggle_side(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
