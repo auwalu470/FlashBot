@@ -704,7 +704,6 @@ async def limit_sell_amount_start(update, context):
 
     return "AWAIT_LIMIT_SELL_AMOUNT"
 
-
 async def limit_sell_amount_save(update, context):
     raw = update.message.text.strip().replace(",", "")
 
@@ -723,12 +722,18 @@ async def limit_sell_amount_save(update, context):
             raise ValueError("Unable to read wallet balance")
 
         decimals = int(info["decimals"])
-        available = Decimal(str(info["ui_amount"]))
+        multiplier = Decimal(10) ** decimals
+        raw_amount = amount * multiplier
 
-        if amount > available:
+        if raw_amount != raw_amount.to_integral_value():
+            raise InvalidOperation
+
+        raw_amount = int(raw_amount)
+
+        if raw_amount <= 0 or raw_amount > int(info["raw_amount"]):
             await update.message.reply_text(
                 f"❌ Insufficient token balance.\n"
-                f"Available: {available}"
+                f"Available: {info['ui_amount']}"
             )
             try:
                 await update.message.delete()
@@ -736,14 +741,8 @@ async def limit_sell_amount_save(update, context):
                 pass
             return "AWAIT_LIMIT_SELL_AMOUNT"
 
-        multiplier = Decimal(10) ** decimals
-        raw_amount = amount * multiplier
-
-        if raw_amount != raw_amount.to_integral_value():
-            raise InvalidOperation
-
         context.user_data["limit_sell_amount_ui"] = str(amount)
-        context.user_data["limit_sell_amount_raw"] = int(raw_amount)
+        context.user_data["limit_sell_amount_raw"] = raw_amount
 
     except (InvalidOperation, ValueError):
         await update.message.reply_text(
@@ -761,7 +760,6 @@ async def limit_sell_amount_save(update, context):
         pass
 
     return await refresh_ui(update, context)
-    
 
 async def refresh_ui(
     update: Update,
@@ -780,7 +778,7 @@ async def refresh_ui(
         )
 
     return "AWAIT_TOKEN"
-
+  
 async def switch_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     await query.answer()
