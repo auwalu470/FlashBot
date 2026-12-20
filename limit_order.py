@@ -388,4 +388,10 @@ class LimitOrderEngine:
                     ))
 
                     await db.commit()
-                    
+        
+           # ==================================
+           # LIMIT ENGINE INSTANCE
+           # ==================================
+
+           limit_engine = LimitOrderEngine()
+
