@@ -296,45 +296,47 @@ def main():
                     filters.TEXT & ~filters.COMMAND,
                     edit_tp_price_save
                 ),
-            ],
+           ],
 
-            "AWAIT_TP_TOKEN": trade_menu_handlers() + [
-                MessageHandler(
-                    filters.TEXT & ~filters.COMMAND,
-                    edit_tp_token_save
-                ),
-            ],
+           "AWAIT_TP_TOKEN": trade_menu_handlers() + [
+               MessageHandler(
+                   filters.TEXT & ~filters.COMMAND,
+                   edit_tp_token_save
+               ),
+           ],
 
-            "AWAIT_SL_PRICE": trade_menu_handlers() + [
-                MessageHandler(
-                    filters.TEXT & ~filters.COMMAND,
-                    edit_sl_price_save
-                ),
-            ],
+           "AWAIT_SL_PRICE": trade_menu_handlers() + [
+               MessageHandler(
+                   filters.TEXT & ~filters.COMMAND,
+                   edit_sl_price_save
+               ),
+           ],
 
-            "AWAIT_SL_TOKEN": trade_menu_handlers() + [
-                MessageHandler(
-                    filters.TEXT & ~filters.COMMAND,
-                    edit_sl_token_save
-            "AWAIT_LIMIT_SELL_AMOUNT": trade_menu_handlers() + [
-                MessageHandler(
-                    filters.TEXT & ~filters.COMMAND,
-        limit_sell_amount_save
-    ),
-],   ),
-            ],
+           "AWAIT_SL_TOKEN": trade_menu_handlers() + [
+               MessageHandler(
+                   filters.TEXT & ~filters.COMMAND,
+                   edit_sl_token_save
+               ),
+           ],
 
-            "AWAIT_ENTRY_MCAP": trade_menu_handlers() + [
-                MessageHandler(
-                    filters.TEXT & ~filters.COMMAND,
-                    edit_entry_mcap_save
-                ),
-            ],
+               "AWAIT_LIMIT_SELL_AMOUNT": trade_menu_handlers() + [
+                   MessageHandler(
+                       filters.TEXT & ~filters.COMMAND,
+                       limit_sell_amount_save
+               ),
+           ],
+
+               "AWAIT_ENTRY_MCAP": trade_menu_handlers() + [
+                   MessageHandler(
+                       filters.TEXT & ~filters.COMMAND,
+                       edit_entry_mcap_save
+               ),
+           ],
         },
 
         fallbacks=[
             CommandHandler("cancel", cancel_conv),
-        ],
+       ],
 
         allow_reentry=True,
     )
