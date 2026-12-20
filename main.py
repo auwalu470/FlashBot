@@ -269,80 +269,79 @@ def main():
     # ==================================
 
     trade_conv = ConversationHandler(
-        entry_points=[
-            CallbackQueryHandler(
-                trade_menu,
-                pattern="^trade_menu$"
-            )
+    entry_points=[
+        CallbackQueryHandler(
+            trade_menu,
+            pattern="^trade_menu$"
+        )
+    ],
+
+    states={
+        "AWAIT_TOKEN": trade_menu_handlers() + [
+            MessageHandler(
+                filters.TEXT & ~filters.COMMAND,
+                receive_token_address
+            ),
         ],
 
-        states={
-            "AWAIT_TOKEN": trade_menu_handlers() + [
-                MessageHandler(
-                    filters.TEXT & ~filters.COMMAND,
-                    receive_token_address
-                ),
-            ],
+        "AWAIT_CUSTOM_AMT": [
+            MessageHandler(
+                filters.TEXT & ~filters.COMMAND,
+                custom_amount_save
+            ),
+        ],
 
-            "AWAIT_CUSTOM_AMT": [
-                MessageHandler(
-                    filters.TEXT & ~filters.COMMAND,
-                    custom_amount_save
-                ),
-            ],
+        "AWAIT_TP_PRICE": trade_menu_handlers() + [
+            MessageHandler(
+                filters.TEXT & ~filters.COMMAND,
+                edit_tp_price_save
+            ),
+        ],
 
-            "AWAIT_TP_PRICE": trade_menu_handlers() + [
-                MessageHandler(
-                    filters.TEXT & ~filters.COMMAND,
-                    edit_tp_price_save
-                ),
-           ],
+        "AWAIT_TP_TOKEN": trade_menu_handlers() + [
+            MessageHandler(
+                filters.TEXT & ~filters.COMMAND,
+                edit_tp_token_save
+            ),
+        ],
 
-           "AWAIT_TP_TOKEN": trade_menu_handlers() + [
-               MessageHandler(
-                   filters.TEXT & ~filters.COMMAND,
-                   edit_tp_token_save
-               ),
-           ],
+        "AWAIT_SL_PRICE": trade_menu_handlers() + [
+            MessageHandler(
+                filters.TEXT & ~filters.COMMAND,
+                edit_sl_price_save
+            ),
+        ],
 
-           "AWAIT_SL_PRICE": trade_menu_handlers() + [
-               MessageHandler(
-                   filters.TEXT & ~filters.COMMAND,
-                   edit_sl_price_save
-               ),
-           ],
+        "AWAIT_SL_TOKEN": trade_menu_handlers() + [
+            MessageHandler(
+                filters.TEXT & ~filters.COMMAND,
+                edit_sl_token_save
+            ),
+        ],
 
-           "AWAIT_SL_TOKEN": trade_menu_handlers() + [
-               MessageHandler(
-                   filters.TEXT & ~filters.COMMAND,
-                   edit_sl_token_save
-               ),
-           ],
+        "AWAIT_LIMIT_SELL_AMOUNT": trade_menu_handlers() + [
+            MessageHandler(
+                filters.TEXT & ~filters.COMMAND,
+                limit_sell_amount_save
+            ),
+        ],
 
-               "AWAIT_LIMIT_SELL_AMOUNT": trade_menu_handlers() + [
-                   MessageHandler(
-                       filters.TEXT & ~filters.COMMAND,
-                       limit_sell_amount_save
-               ),
-           ],
+        "AWAIT_ENTRY_MCAP": trade_menu_handlers() + [
+            MessageHandler(
+                filters.TEXT & ~filters.COMMAND,
+                edit_entry_mcap_save
+            ),
+        ],
+    },
 
-               "AWAIT_ENTRY_MCAP": trade_menu_handlers() + [
-                   MessageHandler(
-                       filters.TEXT & ~filters.COMMAND,
-                       edit_entry_mcap_save
-               ),
-           ],
-        },
+    fallbacks=[
+        CommandHandler("cancel", cancel_conv),
+    ],
 
-        fallbacks=[
-            CommandHandler("cancel", cancel_conv),
-       ],
-
-        allow_reentry=True,
+       allow_reentry=True,
     )
 
     app.add_handler(trade_conv)
-    
 
     # ==================================
     # 4. SETTINGS CONVERSATION
