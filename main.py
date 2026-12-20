@@ -72,7 +72,9 @@ from settings_handlers import (
 
 # Trade UI - UPDATED IMPORTS
 from trade_ui import (
-    trade_menu_handlers,
+    edit_entry_mcap_start,
+    edit_entry_mcap_save,
+    limit_sell_amount_start,
     limit_sell_amount_save,
 
     trade_menu,
@@ -90,6 +92,7 @@ from trade_ui import (
     custom_amount_start,
     custom_amount_save,
     confirm_trade,
+    confirm_limit,
     not_ready,
     adjust_slippage,
     noop_handler,
