@@ -373,20 +373,20 @@ class LimitOrderEngine:
                     f"Limit order {order['id']} error: {e}"
                 )
 
-                       # Do not automatically retry uncertain trades
-        async with aiosqlite.connect(DB_PATH) as db:
-            await db.execute("""
-                UPDATE limit_orders
-                SET status = 'needs_review',
-                    error_msg = ?
-                WHERE id = ?
-                AND status = 'processing'
-            """, (
-                str(e),
-                order["id"]
-            ))
+                # Do not automatically retry uncertain trades
+                async with aiosqlite.connect(DB_PATH) as db:
+                    await db.execute("""
+                        UPDATE limit_orders
+                        SET status = 'needs_review',
+                            error_msg = ?
+                        WHERE id = ?
+                        AND status = 'processing'
+                    """, (
+                        str(e),
+                        order["id"]
+                    ))
 
-            await db.commit()
+                    await db.commit()
 
 
 # ==================================
