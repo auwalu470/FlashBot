@@ -470,6 +470,7 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         symbol = context.user_data.get("symbol", "TOKEN")
         mint = context.user_data.get("mint", "")
         side = context.user_data.get("side", "buy")
+        trade_mode = context.user_data.get("trade_mode", "market")
         selected = context.user_data.get("selected_amt", "$5")
         slip = context.user_data.get("slip", 1.0)
         sl = context.user_data.get("sl", "Not Set")
@@ -496,8 +497,14 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
 
             buttons = [
                 [
-                    InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"),
-                    InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")
+                    InlineKeyboardButton(
+                        f"{'💹 ' if trade_mode == 'market' else ''}MARKET",
+                        callback_data="switch_mode_market"
+                    ),
+                    InlineKeyboardButton(
+                        f"{'💹 ' if trade_mode == 'limit' else ''}LIMIT",
+                        callback_data="switch_mode_limit"
+                    )
                 ],
                 [
                     InlineKeyboardButton("🟢 Buy", callback_data="side_buy"),
@@ -508,8 +515,14 @@ async def show_market_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_
         else:
             buttons = [
                 [
-                    InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"),
-                    InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")
+                    InlineKeyboardButton(
+                        f"{'💹 ' if trade_mode == 'market' else ''}MARKET",
+                        callback_data="switch_mode_market"
+                    ),
+                    InlineKeyboardButton(
+                        f"{'💹 ' if trade_mode == 'limit' else ''}LIMIT",
+                        callback_data="switch_mode_limit"
+                    )
                 ],
                 [
                     InlineKeyboardButton("Buy", callback_data="side_buy"),
@@ -574,6 +587,7 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     symbol = context.user_data.get("symbol", "TOKEN")
     mint = context.user_data.get("mint", "")
     side = context.user_data.get("side", "buy")
+    trade_mode = context.user_data.get("trade_mode", "market")
 
     sl = context.user_data.get("sl", "Not Set")
     sl_token_pct = context.user_data.get("sl_token_pct", "00%")
@@ -600,8 +614,14 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
 
     buttons = [
         [
-            InlineKeyboardButton("✳️ MARKET", callback_data="switch_mode_market"),
-            InlineKeyboardButton("LIMIT", callback_data="switch_mode_limit")
+            InlineKeyboardButton(
+                f"{'💹 ' if trade_mode == 'market' else ''}MARKET",
+                callback_data="switch_mode_market"
+            ),
+            InlineKeyboardButton(
+                f"{'💹 ' if trade_mode == 'limit' else ''}LIMIT",
+                callback_data="switch_mode_limit"
+            )
         ],
         [
             InlineKeyboardButton(
@@ -616,27 +636,36 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     ]
 
     if side == "buy":
-        buttons.append([
-            InlineKeyboardButton("$5", callback_data="val_5"),
-            InlineKeyboardButton("$10", callback_data="val_10"),
-            InlineKeyboardButton("$15", callback_data="val_15"),
-            InlineKeyboardButton("$20", callback_data="val_20"),
-            InlineKeyboardButton("✏️", callback_data="custom_input_amt")
-        ])
-    else:
+        selected_amount = str(selected_amt).strip().replace("$", "")
         buttons.append([
             InlineKeyboardButton(
-                f"Token Qty: {context.user_data.get('limit_sell_amount_ui', 'Set Quantity')}",
-                callback_data="edit_limit_sell_amount"
+                f"{'✅ ' if selected_amount == '5' else ''}$5",
+                callback_data="val_5"
+            ),
+            InlineKeyboardButton(
+                f"{'✅ ' if selected_amount == '10' else ''}$10",
+                callback_data="val_10"
+            ),
+            InlineKeyboardButton(
+                f"{'✅ ' if selected_amount == '15' else ''}$15",
+                callback_data="val_15"
+            ),
+            InlineKeyboardButton(
+                f"{'✅ ' if selected_amount == '20' else ''}$20",
+                callback_data="val_20"
+            ),
+            InlineKeyboardButton(
+                f"{'✅ ' if selected_amount not in ['5', '10', '15', '20'] else ''}✏️",
+                callback_data="custom_input_amt"
             )
         ])
 
-    buttons.append([
-        InlineKeyboardButton(
-            f"Entry Mcap: {entry_mcap}",
-            callback_data="edit_entry_mcap"
-        )
-    ])
+        buttons.append([
+            InlineKeyboardButton(
+                f"Entry Mcap: {entry_mcap}",
+                callback_data="edit_entry_mcap"
+            )
+        ])
 
     tp_buttons = await generate_tp_buttons(context)
     buttons.extend(tp_buttons)
