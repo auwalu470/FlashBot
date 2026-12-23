@@ -4,6 +4,7 @@ import aiosqlite
 from datetime import datetime, timezone
 
 from config import DB_PATH
+from fund_manager import get_token_balance_info
 from price_feed import get_token_data
 from trade_engine import buy_with_usdc, sell_to_usdc
 from notification_service import notify
@@ -49,13 +50,17 @@ async def init_limit_db():
             "entry_mcap": "ALTER TABLE limit_orders ADD COLUMN entry_mcap REAL",
             "tp_data": "ALTER TABLE limit_orders ADD COLUMN tp_data TEXT DEFAULT '[]'",
             "sl_price": "ALTER TABLE limit_orders ADD COLUMN sl_price TEXT DEFAULT 'Not Set'",
-            "sl_token_pct": "ALTER TABLE limit_orders ADD COLUMN sl_token_pct TEXT DEFAULT '00%'"
+            "sl_token_pct": "ALTER TABLE limit_orders ADD COLUMN sl_token_pct TEXT DEFAULT '00%'",
+            "request_id": "ALTER TABLE limit_orders ADD COLUMN request_id TEXT"
         }
 
         for column, sql in migrations.items():
             if column not in columns:
                 await db.execute(sql)
 
+        await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS limit_orders_request_id ON limit_orders(request_id)"
+        )
         await db.commit()
 
 
@@ -73,7 +78,8 @@ async def create_limit_order(
     amount_tokens: int = 0,
     tp_data: str = "[]",
     sl_price: str = "Not Set",
-    sl_token_pct: str = "00%"
+    sl_token_pct: str = "00%",
+    request_id: str | None = None
 ):
 
     if side not in ("buy", "sell"):
@@ -92,14 +98,15 @@ async def create_limit_order(
 
     async with aiosqlite.connect(DB_PATH) as db:
 
-        await db.execute("""
+        cursor = await db.execute("""
             INSERT INTO limit_orders (
                 user_id, side, token_mint, token_symbol,
                 amount_usdc, amount_tokens, entry_mcap,
                 tp_data, sl_price, sl_token_pct,
-                status, created_at
+                status, created_at, request_id
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+            ON CONFLICT(request_id) DO NOTHING
         """, (
             user_id,
             side,
@@ -111,12 +118,13 @@ async def create_limit_order(
             tp_data,
             sl_price,
             sl_token_pct,
-            now
+            now,
+            request_id
         ))
 
         await db.commit()
 
-    return {"success": True}
+    return {"success": True, "already_created": cursor.rowcount == 0}
 
 
 # ==================================
@@ -277,14 +285,26 @@ class LimitOrderEngine:
                     )
 
                 elif side == "sell":
-
-                    result = await sell_to_usdc(
-                        user_id=order["user_id"],
-                        token_mint=order["token_mint"],
-                        amount_tokens=int(
-                            order["amount_tokens"]
-                        )
+                    balance = await get_token_balance_info(
+                        order["user_id"], order["token_mint"]
                     )
+                    amount_tokens = int(order["amount_tokens"])
+                    if not balance.get("success"):
+                        result = {
+                            "success": False,
+                            "error": "Unable to verify token balance before limit sell",
+                        }
+                    elif amount_tokens > int(balance["raw_amount"]):
+                        result = {
+                            "success": False,
+                            "error": "Insufficient token balance before limit sell",
+                        }
+                    else:
+                        result = await sell_to_usdc(
+                            user_id=order["user_id"],
+                            token_mint=order["token_mint"],
+                            amount_tokens=amount_tokens
+                        )
 
                 else:
 

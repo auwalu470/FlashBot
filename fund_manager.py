@@ -16,7 +16,7 @@ from config import SOLANA_RPC_URL, USDC_MINT
 from security import get_wallet
 from fee_manager import get_pending_rewards
 
-async def get_balances(user_id: int) -> dict:
+async def get_balances(user_id: int, *, strict: bool = False) -> dict:
     pk_b58 = await get_wallet(user_id)
     if not pk_b58: return {"error": "no_wallet"}
 
@@ -31,6 +31,8 @@ async def get_balances(user_id: int) -> dict:
             usdc_resp = await client.get_token_account_balance(usdc_ata)
             usdc_bal = usdc_resp.value.ui_amount or 0.0
         except Exception:
+            if strict:
+                raise
             usdc_bal = 0.0
 
     pending = await get_pending_rewards(user_id)

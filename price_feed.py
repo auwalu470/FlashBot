@@ -12,7 +12,7 @@ def jupiter_headers():
     return headers
 
 
-async def get_token_data(mint: str) -> dict:
+async def get_token_data(mint: str, *, raise_on_error: bool = False) -> dict:
     default_data = {
         "price": "0",
         "mcap": 0.0,
@@ -35,15 +35,14 @@ async def get_token_data(mint: str) -> dict:
             ) as response:
 
                 if response.status != 200:
-                    print("Jupiter API error:", response.status)
-                    return default_data
+                    raise ValueError(f"Jupiter API error: {response.status}")
 
                 data = await response.json()
                 print("JUPITER STATUS:", response.status)
                 print("JUPITER RESPONSE:", str(data)[:3000])
 
                 if not isinstance(data, list):
-                    return default_data
+                    raise ValueError("Invalid Jupiter token response")
 
                 # Match exact mint address
                 token = next(
@@ -55,7 +54,7 @@ async def get_token_data(mint: str) -> dict:
                 )
 
                 if not token:
-                    return default_data
+                    raise ValueError("Token not found in Jupiter response")
 
                 stats = token.get("stats24h") or {}
 
@@ -73,6 +72,8 @@ async def get_token_data(mint: str) -> dict:
 
     except Exception as e:
         print(f"Jupiter token data error: {e}")
+        if raise_on_error:
+            raise
 
     return default_data
 

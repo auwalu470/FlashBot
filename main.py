@@ -81,6 +81,8 @@ from trade_ui import (
     back_to_trade,
     receive_token_address,
     refresh_ui,
+    refresh_limit_callback,
+    cancel_limit_refresh,
     toggle_side,
     toggle_mcap_price,
     show_market_ui,
@@ -150,6 +152,8 @@ def run_health_server():
 
 async def back_to_menu(update, context):
     query = update.callback_query
+    cancel_limit_refresh(context)
+    context.user_data.pop("trade_message_id", None)
     await query.answer()
 
     try:
@@ -251,7 +255,7 @@ def main():
             CallbackQueryHandler(edit_tp_token_start, pattern=r"^edit_tp_token_\d+$"),
             CallbackQueryHandler(toggle_side, pattern="^side_"),
             CallbackQueryHandler(toggle_mcap_price, pattern="^toggle_mcap$"),
-            CallbackQueryHandler(refresh_ui, pattern="^refresh_ui$"),
+            CallbackQueryHandler(refresh_limit_callback, pattern="^refresh_ui$"),
             CallbackQueryHandler(switch_mode, pattern="^switch_mode_"),
             CallbackQueryHandler(select_amount, pattern="^val_"),
             CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"),
@@ -290,7 +294,7 @@ def main():
             ),
         ],
 
-        "AWAIT_CUSTOM_AMT": [
+        "AWAIT_CUSTOM_AMT": trade_menu_handlers() + [
             MessageHandler(
                 filters.TEXT & ~filters.COMMAND,
                 custom_amount_save
