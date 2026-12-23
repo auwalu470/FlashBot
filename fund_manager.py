@@ -139,6 +139,7 @@ async def get_token_balance_info(user_id: int, mint: str) -> dict:
                 "success": True,
                 "raw_amount": raw_amount,
                 "decimals": decimals,
+                "wallet_address": str(keypair.pubkey()),
                 "ui_amount": ui_amount
             }
 

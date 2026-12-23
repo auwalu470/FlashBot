@@ -120,7 +120,7 @@ from trade_ui import (
 )
 
 from position_handlers import positions_command
-from limit_order_handlers import limits_command
+from limit_order_handlers import limits_command, cancel_limit_sell, retry_limit_order_result
 from history_handlers import history_command
 from scanner import scan_trending
 from copy_trade_handlers import copy_trade_menu
@@ -260,7 +260,7 @@ def main():
             CallbackQueryHandler(select_amount, pattern="^val_"),
             CallbackQueryHandler(custom_amount_start, pattern="^custom_input_amt$"),
             CallbackQueryHandler(confirm_trade, pattern="^confirm_market$"),
-            CallbackQueryHandler(confirm_limit, pattern="^confirm_limit$"),
+            CallbackQueryHandler(confirm_limit, pattern=r"^confirm_limit_[0-9a-f]{32}$"),
             CallbackQueryHandler(limit_sell_amount_start,pattern="^edit_limit_sell_amount$"),
             CallbackQueryHandler(adjust_slippage, pattern="^(inc_slip|dec_slip)$"),
             CallbackQueryHandler(noop_handler, pattern="^noop$"),
@@ -352,6 +352,9 @@ def main():
     )
 
     app.add_handler(trade_conv)
+    app.add_handler(CallbackQueryHandler(
+        retry_limit_order_result, pattern=r"^confirm_limit_[0-9a-f]{32}$"
+    ))
 
     # ==================================
     # 4. SETTINGS CONVERSATION
@@ -408,6 +411,7 @@ def main():
     app.add_handler(CallbackQueryHandler(toggle_setting, pattern="^toggle_"))
 
     app.add_handler(CallbackQueryHandler(limits_command, pattern="^active_orders$"))
+    app.add_handler(CallbackQueryHandler(cancel_limit_sell, pattern=r"^cancel_limit_sell_\d+$"))
     app.add_handler(CallbackQueryHandler(history_command, pattern="^history$"))
     app.add_handler(CallbackQueryHandler(scan_trending, pattern="^scanner_menu$"))
     app.add_handler(CallbackQueryHandler(copy_trade_menu, pattern="^copy_trade_menu$"))

@@ -3,6 +3,8 @@ import json
 import asyncio
 import logging
 import math
+import aiohttp
+import hashlib
 from uuid import uuid4
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
@@ -14,7 +16,7 @@ from tracker import record_buy, record_sell
 from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
-from limit_order import create_limit_order
+from limit_order import create_limit_order, get_limit_order_by_request_id
 
 from decimal import Decimal, InvalidOperation, localcontext
 
@@ -23,6 +25,10 @@ BALANCE_TIMEOUT = 8
 
 async def edit_entry_mcap_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
+    if (context.user_data.get("side") == "sell"
+            and context.user_data.get("trade_mode") == "limit"):
+        await query.answer("SELL uses the current market cap.", show_alert=True)
+        return "AWAIT_TOKEN"
     await query.answer()
 
     context.user_data["trade_chat_id"] = query.message.chat_id
@@ -612,6 +618,15 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     selected_amt = context.user_data.get("selected_amt", "$5")
     balance_text = context.user_data.get("balance_text", "Unknown")
     entry_mcap = context.user_data.get("entry_mcap", "Not Set")
+    request_ids = context.user_data.setdefault("limit_order_request_ids", {})
+    chat_id = update.effective_chat.id
+    session_id = context.user_data.get("trade_session_id") or context.user_data.get(
+        "trade_prompt_id"
+    ) or context.user_data.get("trade_message_id")
+    request_key = f"{chat_id}:{session_id}:{side}:{mint}"
+    if request_key not in request_ids:
+        request_ids[request_key] = uuid4().hex
+    request_id = request_ids[request_key]
 
     if side == "buy":
         header = (
@@ -620,15 +635,17 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
             f"**Available Balance {balance_text}**"
         )
     else:
-        quantity = context.user_data.get(
-            "limit_sell_amount_ui", "Not Set"
-        )
         header = (
             f"**SELL LIMIT {symbol}**\n\n"
-            f"**Token Quantity: {quantity}**"
+            "**Sell: 100% of available tokens**\n"
+            "**Trigger: market cap at order creation**\n"
+            "The order may execute on the next check."
         )
         if "limit_sell_balance" in context.user_data:
             header += f"\n**Available Tokens: {context.user_data['limit_sell_balance']}**"
+        if (any(tp.get("pct") != "Not Set" for tp in tps)
+                or sl != "Not Set"):
+            header += "\n\n⚠️ TP/SL settings are saved but not executed by the limit engine."
 
     if context.user_data.get("limit_refresh_error"):
         header += f"\n\n{context.user_data['limit_refresh_error']}"
@@ -681,20 +698,12 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
             )
         ])
 
-    else:
         buttons.append([
             InlineKeyboardButton(
-                f"Token Quantity: {quantity}",
-                callback_data="edit_limit_sell_amount"
+                f"Entry Mcap: {entry_mcap}",
+                callback_data="edit_entry_mcap"
             )
         ])
-
-    buttons.append([
-        InlineKeyboardButton(
-            f"Entry Mcap: {entry_mcap}",
-            callback_data="edit_entry_mcap"
-        )
-    ])
 
     tp_buttons = await generate_tp_buttons(context)
     buttons.extend(tp_buttons)
@@ -727,7 +736,7 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
 
     buttons.append([
         InlineKeyboardButton("⬅️ Back", callback_data="back_to_trade"),
-        InlineKeyboardButton("🚀 Create Order", callback_data="confirm_limit"),
+        InlineKeyboardButton("🚀 Create Order", callback_data=f"confirm_limit_{request_id}"),
         InlineKeyboardButton("🔄", callback_data="refresh_ui")
     ])
 
@@ -754,33 +763,8 @@ def token_balance_text(info):
 
 async def limit_sell_amount_start(update, context):
     query = update.callback_query
-    await query.answer()
-
-    mint = context.user_data.get("mint", "")
-    if not mint:
-        await query.message.reply_text("❌ Please select a token first.")
-        return "AWAIT_TOKEN"
-
-    info = await read_token_balance(
-        query.from_user.id, mint
-    )
-
-    if not info.get("success"):
-        await query.message.reply_text(
-            "❌ Unable to read token balance."
-        )
-        return "AWAIT_TOKEN"
-
-    context.user_data["limit_sell_balance"] = token_balance_text(info)
-    context.user_data["limit_sell_decimals"] = info["decimals"]
-    context.user_data["limit_sell_amount_pending"] = True
-
-    await query.message.reply_text(
-        f"Enter the token quantity you want to sell.\n"
-        f"Available: {context.user_data['limit_sell_balance']}"
-    )
-
-    return "AWAIT_LIMIT_SELL_AMOUNT"
+    await query.answer("SELL uses the available token balance.", show_alert=True)
+    return "AWAIT_TOKEN"
 
 async def limit_sell_amount_save(update, context):
     raw = update.message.text.strip()
@@ -1017,6 +1001,7 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, *, answ
     # Default trade settings
     context.user_data["trade_mode"] = "market"
     context.user_data["side"] = "buy"
+    context.user_data["trade_session_id"] = uuid4().hex
     context.user_data["toggle"] = "mcap"
     context.user_data["selected_amt"] = "$5"
     context.user_data["slip"] = 1.0
@@ -1539,6 +1524,16 @@ async def confirm_limit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         cancel_limit_refresh(context)
         await query.answer()
         uid = query.from_user.id
+        callback_request_id = query.data.removeprefix("confirm_limit_")
+        if re.fullmatch(r"[0-9a-f]{32}", callback_request_id):
+            existing = await get_limit_order_by_request_id(uid, callback_request_id)
+            if existing:
+                data["limit_view_closed"] = True
+                await query.edit_message_text(
+                    f"✅ Limit order #{existing['id']} already exists "
+                    f"(status: {existing['status']}). Check Orders for details."
+                )
+                return ConversationHandler.END
         mint = data.get("mint")
         symbol = data.get("symbol", "TOKEN")
         side = data.get("side", "buy")
@@ -1550,17 +1545,54 @@ async def confirm_limit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
             await query.message.reply_text("❌ Invalid order side.")
             return "AWAIT_TOKEN"
 
-        try:
-            entry_mcap = float(data.get("entry_mcap_value") or 0)
-        except (ValueError, TypeError, OverflowError):
-            entry_mcap = 0
-        if not math.isfinite(entry_mcap) or entry_mcap <= 0:
-            await query.message.reply_text("❌ Please set Entry Mcap first.")
+        if not query.message:
+            await query.answer("Unable to identify the order request.", show_alert=True)
+            return "AWAIT_TOKEN"
+        request_ids = data.get("limit_order_request_ids", {})
+        chat_id = query.message.chat_id
+        session_id = data.get("trade_session_id") or data.get("trade_prompt_id") or data.get(
+            "trade_message_id"
+        )
+        expected_request_id = request_ids.get(f"{chat_id}:{session_id}:{side}:{mint}", "")
+        request_id = query.data.removeprefix("confirm_limit_")
+        if not re.fullmatch(r"[0-9a-f]{32}", request_id):
+            request_id = expected_request_id
+        if not re.fullmatch(r"[0-9a-f]{32}", request_id):
+            request_identity = ":".join((
+                "flashbot-limit-v1",
+                str(uid),
+                str(chat_id),
+                str(query.message.message_id),
+                side,
+                mint,
+            ))
+            request_id = hashlib.sha256(request_identity.encode("utf-8")).hexdigest()
+        existing = await get_limit_order_by_request_id(uid, request_id)
+        if existing:
+            data["limit_view_closed"] = True
+            await query.edit_message_text(
+                f"✅ Limit order #{existing['id']} already exists "
+                f"(status: {existing['status']}). Check Orders for details."
+            )
+            return ConversationHandler.END
+        if (re.fullmatch(r"[0-9a-f]{32}", callback_request_id)
+                and callback_request_id != expected_request_id):
+            await query.message.reply_text(
+                "❌ This order button is stale or belongs to another trade. "
+                "Refresh the trade menu before continuing."
+            )
             return "AWAIT_TOKEN"
 
         amount_usdc = 0
         amount_tokens = 0
         if side == "buy":
+            try:
+                entry_mcap = float(data.get("entry_mcap_value") or 0)
+            except (ValueError, TypeError, OverflowError):
+                entry_mcap = 0
+            if not math.isfinite(entry_mcap) or entry_mcap <= 0:
+                await query.message.reply_text("❌ Please set Entry Mcap first.")
+                return "AWAIT_TOKEN"
             try:
                 amount_usdc = float(str(data.get("selected_amt", "$5")).replace("$", "").strip())
                 if not math.isfinite(amount_usdc) or amount_usdc <= 0:
@@ -1569,19 +1601,70 @@ async def confirm_limit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
                 await query.message.reply_text("❌ Invalid Buy Amount.")
                 return "AWAIT_TOKEN"
         else:
-            amount_tokens = int(data.get("limit_sell_amount_raw", 0))
-            if (amount_tokens <= 0 or data.get("limit_sell_amount_mint") != mint
-                    or data.get("limit_sell_amount_pending")):
-                await query.message.reply_text("❌ Please enter a valid Token Quantity first.")
+            sell_settings = json.dumps([
+                uid, mint, data.get("tps", [{"pct": "Not Set", "token": "00%"}]),
+                str(data.get("sl", "Not Set")), str(data.get("sl_token_pct", "00%")),
+            ], sort_keys=True, separators=(",", ":"))
+            prepared = data.get("limit_sell_prepared")
+            if prepared and prepared["settings"] != sell_settings:
+                await query.message.reply_text(
+                    "❌ Order settings changed after an uncertain submission. "
+                    "Check Orders and start a new trade."
+                )
                 return "AWAIT_TOKEN"
             info = await read_token_balance(uid, mint)
             if not info.get("success"):
                 await query.message.reply_text("❌ Unable to read token balance. Please try again.")
                 return "AWAIT_TOKEN"
-            if (amount_tokens > int(info["raw_amount"])
-                    or data.get("limit_sell_amount_decimals") != int(info["decimals"])):
-                await query.message.reply_text("❌ Token balance or decimals changed. Enter the quantity again.")
+            try:
+                balance = int(info["raw_amount"])
+                decimals = int(info["decimals"])
+                wallet_address = info["wallet_address"]
+                if balance <= 0 or not 0 <= decimals <= 255 or not wallet_address:
+                    raise ValueError
+            except (KeyError, TypeError, ValueError, OverflowError):
+                await query.message.reply_text("❌ No valid token balance is available to sell.")
                 return "AWAIT_TOKEN"
+            if prepared:
+                amount_tokens = prepared["amount_tokens"]
+                entry_mcap = prepared["entry_mcap"]
+                if (balance != amount_tokens or decimals != prepared["decimals"]
+                        or wallet_address != prepared["wallet_address"]):
+                    await query.message.reply_text("❌ Wallet, balance or decimals changed. Check your orders.")
+                    return "AWAIT_TOKEN"
+            else:
+                if balance > 2**63 - 1:
+                    await query.message.reply_text("❌ Token balance exceeds the order storage limit.")
+                    return "AWAIT_TOKEN"
+                try:
+                    token = await asyncio.wait_for(
+                        get_token_data(mint, raise_on_error=True), timeout=BALANCE_TIMEOUT
+                    )
+                    entry_mcap = float(token["mcap"])
+                    if not math.isfinite(entry_mcap) or entry_mcap <= 0:
+                        raise ValueError("Invalid market cap")
+                except (KeyError, TypeError, ValueError, OverflowError,
+                        asyncio.TimeoutError, aiohttp.ClientError) as e:
+                    logger.warning("Unable to obtain LIMIT SELL market cap: %s", e)
+                    await query.message.reply_text("❌ Unable to obtain market data. Please try again.")
+                    return "AWAIT_TOKEN"
+                amount_tokens = balance
+                prepared = {
+                    "settings": sell_settings, "amount_tokens": amount_tokens,
+                    "decimals": decimals, "entry_mcap": entry_mcap,
+                    "wallet_address": wallet_address,
+                }
+            if (data.get("mint") != mint or data.get("side", "buy") != side
+                    or sell_settings != json.dumps([
+                        uid, mint, data.get("tps", [{"pct": "Not Set", "token": "00%"}]),
+                        str(data.get("sl", "Not Set")), str(data.get("sl_token_pct", "00%")),
+                    ], sort_keys=True, separators=(",", ":"))):
+                await query.message.reply_text("❌ Trade settings changed. Please review the order.")
+                return "AWAIT_TOKEN"
+            data["limit_sell_prepared"] = prepared
+            sell_amount_text = token_balance_text({
+                "raw_amount": amount_tokens, "decimals": decimals,
+            })
 
         order_fingerprint = json.dumps(
             [
@@ -1593,10 +1676,11 @@ async def confirm_limit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
             separators=(",", ":"),
             sort_keys=True,
         )
-        if data.get("limit_order_fingerprint") != order_fingerprint:
-            data["limit_order_request_id"] = uuid4().hex
-            data["limit_order_fingerprint"] = order_fingerprint
-        request_id = data["limit_order_request_id"]
+        if side == "sell":
+            data["limit_order_request_id"] = request_id
+        else:
+            data["limit_order_request_id"] = request_id
+        data["limit_order_fingerprint"] = order_fingerprint
         result = await create_limit_order(
             user_id=uid,
             side=side,
@@ -1608,10 +1692,14 @@ async def confirm_limit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
             tp_data=json.dumps(data.get("tps", [{"pct": "Not Set", "token": "00%"}])),
             sl_price=str(data.get("sl", "Not Set")),
             sl_token_pct=str(data.get("sl_token_pct", "00%")),
-            request_id=request_id
+            request_id=request_id,
+            wallet_address=prepared["wallet_address"] if side == "sell" else None,
+            token_decimals=prepared["decimals"] if side == "sell" else None,
         )
 
         if not result.get("success"):
+            if side == "sell":
+                data.pop("limit_sell_prepared", None)
             await query.message.reply_text(
                 f"❌ Order failed: {result.get('error', 'Unknown error')}"
             )
@@ -1623,11 +1711,11 @@ async def confirm_limit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
             text = (
                 f"✅ LIMIT {side.upper()} ORDER CREATED\n\n"
                 f"Token: {symbol}\n"
-                f"Entry Mcap: {data.get('entry_mcap')}\n"
+                f"Entry Mcap: {data.get('entry_mcap') if side == 'buy' else f'{entry_mcap:,.2f}'}\n"
                 + (
                     f"Buy Amount: ${amount_usdc}"
                     if side == "buy"
-                    else f"Token Quantity: {data.get('limit_sell_amount_ui')}"
+                    else f"Token Quantity: {sell_amount_text}"
                 )
                 + "\n\nOrder is now active and will be checked every 15 seconds."
             )

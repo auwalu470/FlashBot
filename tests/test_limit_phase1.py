@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiosqlite
 from telegram import Bot, Update
-from telegram.ext import Application, ConversationHandler
+from telegram.ext import Application, CallbackQueryHandler, ConversationHandler
 from solders.keypair import Keypair
 from solders.pubkey import Pubkey
 
@@ -16,10 +16,15 @@ import limit_order
 import limit_order_handlers
 import main
 import price_feed
+import trade_engine
 import trade_ui
 
 
-BALANCE = {"success": True, "raw_amount": 15_000_000, "decimals": 6, "ui_amount": 15.0}
+WALLET = str(Pubkey.new_unique())
+BALANCE = {
+    "success": True, "raw_amount": 15_000_000, "decimals": 6,
+    "ui_amount": 15.0, "wallet_address": WALLET,
+}
 TOKEN = {
     "price": "0.02", "mcap": 25000, "volume": 400, "liquidity": 500,
     "symbol": "TOK", "name": "Token", "image": None,
@@ -76,22 +81,74 @@ def text_update(text):
 
 
 class LimitUIAsyncTests(unittest.IsolatedAsyncioTestCase):
-    async def test_sell_menu_shows_quantity_and_entry_routes(self):
+    def setUp(self):
+        self.order_lookup_patch = patch.object(
+            trade_ui, "get_limit_order_by_request_id", new=AsyncMock(return_value=None)
+        )
+        self.order_lookup_patch.start()
+        self.addCleanup(self.order_lookup_patch.stop)
+
+    async def test_sell_menu_hides_quantity_and_entry_routes(self):
         ctx, update = context(), callback()
         self.assertEqual(await trade_ui.show_limit_ui(update, ctx), "AWAIT_TOKEN")
         rows = update.callback_query.message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard
         callbacks = [button.callback_data for row in rows for button in row]
-        self.assertIn("edit_limit_sell_amount", callbacks)
-        self.assertIn("edit_entry_mcap", callbacks)
+        self.assertNotIn("edit_limit_sell_amount", callbacks)
+        self.assertNotIn("edit_entry_mcap", callbacks)
         self.assertIn("refresh_ui", callbacks)
+        text = update.callback_query.message.edit_text.await_args.kwargs["text"]
+        self.assertIn("100% of available tokens", text)
+        self.assertIn("may execute on the next check", text)
+        self.assertIn("TP/SL settings are saved but not executed", text)
+        self.assertRegex(
+            next(button.callback_data for row in rows for button in row
+                 if button.callback_data and button.callback_data.startswith("confirm_limit_")),
+            r"^confirm_limit_[0-9a-f]{32}$",
+        )
+
+    async def test_buy_menu_keeps_entry_route(self):
+        ctx, update = context(side="buy"), callback()
+        self.assertEqual(await trade_ui.show_limit_ui(update, ctx), "AWAIT_TOKEN")
+        rows = update.callback_query.message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard
+        callbacks = [button.callback_data for row in rows for button in row]
+        self.assertIn("edit_entry_mcap", callbacks)
+        self.assertIn("val_5", callbacks)
+        self.assertNotIn("edit_limit_sell_amount", callbacks)
+
+    async def test_order_request_token_survives_menu_replacement(self):
+        ctx = context()
+        ctx.user_data["trade_session_id"] = "test-session"
+        ctx.user_data.pop("trade_prompt_id", None)
+        first, replacement = callback(), callback(message_id=99)
+        await trade_ui.show_limit_ui(first, ctx)
+        first_rows = first.callback_query.message.edit_text.await_args.kwargs[
+            "reply_markup"
+        ].inline_keyboard
+        first_token = next(
+            button.callback_data for row in first_rows for button in row
+            if button.callback_data and button.callback_data.startswith("confirm_limit_")
+        )
+
+        await trade_ui.show_limit_ui(replacement, ctx)
+        replacement_rows = replacement.callback_query.message.edit_text.await_args.kwargs[
+            "reply_markup"
+        ].inline_keyboard
+        replacement_token = next(
+            button.callback_data for row in replacement_rows for button in row
+            if button.callback_data and button.callback_data.startswith("confirm_limit_")
+        )
+        self.assertEqual(replacement_token, first_token)
+
+    async def test_each_new_trade_gets_a_distinct_session_id(self):
+        ctx = context()
+        await trade_ui.trade_menu(callback("trade_menu"), ctx)
+        first_id = ctx.user_data["trade_session_id"]
+        await trade_ui.trade_menu(callback("trade_menu"), ctx)
+        self.assertNotEqual(ctx.user_data["trade_session_id"], first_id)
 
     async def test_quantity_balance_and_retry(self):
         ctx = context()
         with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)):
-            start = callback("edit_limit_sell_amount")
-            self.assertEqual(await trade_ui.limit_sell_amount_start(start, ctx), "AWAIT_LIMIT_SELL_AMOUNT")
-            start.callback_query.answer.assert_awaited_once()
-            self.assertIn("15.000000", start.callback_query.message.reply_text.await_args.args[0])
             for value in ("0", "-1", "NaN", "inf", "1e2", "1,2", "15.000001", "0.0000001"):
                 with self.subTest(value=value):
                     self.assertEqual(
@@ -148,6 +205,18 @@ class LimitUIAsyncTests(unittest.IsolatedAsyncioTestCase):
             info = await fund_manager.get_token_balance_info(1, mint)
         self.assertEqual(info["raw_amount"], 12_345_678)
         self.assertEqual(info["decimals"], 6)
+        self.assertEqual(info["wallet_address"], str(Keypair.from_base58_string(wallet).pubkey()))
+
+    async def test_sell_client_rejects_wallet_changed_after_balance_check(self):
+        wallet = str(Keypair())
+        with patch.object(trade_engine, "get_settings", new=AsyncMock()), \
+                patch.object(trade_engine, "get_wallet", new=AsyncMock(return_value=wallet)), \
+                patch.dict(os.environ, {"SOLANA_RPC_URL": "http://localhost"}), \
+                patch.object(trade_engine, "TradingClient") as client:
+            result = await trade_engine.sell_to_usdc(1, "mint", 123, expected_wallet=WALLET)
+        self.assertFalse(result["success"])
+        self.assertIn("wallet", result["error"].lower())
+        client.assert_not_called()
 
     async def test_balance_strict_mode_exposes_rpc_error(self):
         wallet = str(Keypair())
@@ -180,9 +249,6 @@ class LimitUIAsyncTests(unittest.IsolatedAsyncioTestCase):
         ctx = context()
         with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value={"success": False})):
             self.assertEqual(
-                await trade_ui.limit_sell_amount_start(callback("edit_limit_sell_amount"), ctx), "AWAIT_TOKEN"
-            )
-            self.assertEqual(
                 await trade_ui.limit_sell_amount_save(text_update("1"), ctx), "AWAIT_LIMIT_SELL_AMOUNT"
             )
 
@@ -194,7 +260,7 @@ class LimitUIAsyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse((await trade_ui.read_token_balance(1, "mint"))["success"])
 
     async def test_entry_mcap_route_and_invalid_retry(self):
-        ctx = context()
+        ctx = context(side="buy")
         start = callback("edit_entry_mcap")
         self.assertEqual(await trade_ui.edit_entry_mcap_start(start, ctx), "AWAIT_ENTRY_MCAP")
         start.callback_query.answer.assert_awaited_once()
@@ -205,31 +271,58 @@ class LimitUIAsyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await trade_ui.edit_entry_mcap_save(text_update("40.15"), ctx), "AWAIT_TOKEN")
         self.assertEqual(ctx.user_data["entry_mcap_value"], 40150)
 
-    async def test_confirm_requires_values_and_preserves_menu(self):
+    async def test_old_sell_controls_do_not_prompt(self):
         ctx = context()
+        for handler in (trade_ui.limit_sell_amount_start, trade_ui.edit_entry_mcap_start):
+            update = callback()
+            self.assertEqual(await handler(update, ctx), "AWAIT_TOKEN")
+            update.callback_query.answer.assert_awaited_once()
+            update.callback_query.message.reply_text.assert_not_awaited()
+
+    async def test_buy_confirm_still_requires_entry_mcap(self):
+        ctx = context(side="buy")
         update = callback("confirm_limit")
         ctx.user_data.pop("entry_mcap_value")
         self.assertEqual(await trade_ui.confirm_limit(update, ctx), "AWAIT_TOKEN")
         update.callback_query.edit_message_text.assert_not_awaited()
-        ctx.user_data["entry_mcap_value"] = 30000
-        self.assertEqual(await trade_ui.confirm_limit(callback("confirm_limit"), ctx), "AWAIT_TOKEN")
 
-    async def test_confirm_blocks_changed_balance_and_decimals(self):
+    async def test_confirm_rejects_invalid_balance_or_market_cap(self):
         ctx = context()
-        ctx.user_data.update(
-            limit_sell_amount_raw=12_345_678, limit_sell_amount_mint="test-mint",
-            limit_sell_amount_decimals=6,
-        )
-        for info in (dict(BALANCE, raw_amount=1), dict(BALANCE, decimals=5), {"success": False}):
+        ctx.user_data.pop("entry_mcap_value")
+        for info in (dict(BALANCE, raw_amount=0), dict(BALANCE, raw_amount=2**63),
+                     dict(BALANCE, decimals=-1), {"success": False}):
             with self.subTest(info=info), \
                     patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=info)), \
                     patch.object(trade_ui, "create_limit_order", new=AsyncMock()) as create:
                 self.assertEqual(await trade_ui.confirm_limit(callback("confirm_limit"), ctx), "AWAIT_TOKEN")
                 create.assert_not_awaited()
-        ctx.user_data["limit_sell_amount_pending"] = True
-        with patch.object(trade_ui, "create_limit_order", new=AsyncMock()) as create:
-            self.assertEqual(await trade_ui.confirm_limit(callback("confirm_limit"), ctx), "AWAIT_TOKEN")
+        for mcap in (0, -1, float("nan"), float("inf"), None):
+            with self.subTest(mcap=mcap), \
+                    patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                    patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value={"mcap": mcap})), \
+                    patch.object(trade_ui, "create_limit_order", new=AsyncMock()) as create:
+                self.assertEqual(await trade_ui.confirm_limit(callback("confirm_limit"), ctx), "AWAIT_TOKEN")
+                create.assert_not_awaited()
+        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                patch.object(trade_ui, "get_token_data", new=AsyncMock(side_effect=TimeoutError())), \
+                patch.object(trade_ui, "create_limit_order", new=AsyncMock()) as create:
+            update = callback("confirm_limit")
+            self.assertEqual(await trade_ui.confirm_limit(update, ctx), "AWAIT_TOKEN")
+            self.assertIn("market data", update.callback_query.message.reply_text.await_args.args[0])
             create.assert_not_awaited()
+
+    async def test_auto_sell_uses_exact_raw_balance_and_decimals(self):
+        ctx, update = context(), callback("confirm_limit")
+        ctx.user_data.update(limit_sell_amount_raw=1, limit_sell_amount_pending=True)
+        balance = dict(BALANCE, raw_amount=1_234_567_891, decimals=9)
+        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=balance)), \
+                patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)), \
+                patch.object(trade_ui, "create_limit_order",
+                             new=AsyncMock(return_value={"success": True})) as create:
+            self.assertEqual(await trade_ui.confirm_limit(update, ctx), ConversationHandler.END)
+        self.assertEqual(create.await_args.kwargs["amount_tokens"], 1_234_567_891)
+        self.assertEqual(create.await_args.kwargs["entry_mcap"], 25000)
+        self.assertIn("1.234567891", update.callback_query.edit_message_text.await_args.args[0])
 
     async def test_refresh_buy_and_sell_preserves_inputs(self):
         for side in ("buy", "sell"):
@@ -377,15 +470,15 @@ class LimitUIAsyncTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_pending_refresh_does_not_restore_confirmed_order_menu(self):
         ctx, refresh, confirm = context(), callback(), callback("confirm_limit")
-        ctx.user_data.update(
-            limit_sell_amount_raw=1_000_000, limit_sell_amount_ui="1",
-            limit_sell_amount_mint="test-mint", limit_sell_amount_decimals=6,
-        )
         started, release = asyncio.Event(), asyncio.Event()
+        calls = 0
 
         async def slow_token(*args, **kwargs):
-            started.set()
-            await release.wait()
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                started.set()
+                await release.wait()
             return TOKEN
 
         with patch.object(trade_ui, "get_token_data", side_effect=slow_token), \
@@ -415,32 +508,41 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_confirmation_idempotency_and_execution_quantity(self):
         ctx, update = context(), callback("confirm_limit")
-        ctx.user_data.update(
-            limit_sell_amount_raw=12_345_678, limit_sell_amount_ui="12.345678",
-            limit_sell_amount_mint="test-mint", limit_sell_amount_decimals=6,
-        )
-        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)):
+        ctx.user_data.pop("entry_mcap")
+        ctx.user_data.pop("entry_mcap_value")
+        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)) as token:
             self.assertEqual(await trade_ui.confirm_limit(update, ctx), ConversationHandler.END)
             self.assertIn("not executed", update.callback_query.edit_message_text.await_args.args[0])
             self.assertEqual(
                 await trade_ui.confirm_limit(callback("confirm_limit"), ctx), ConversationHandler.END
             )
+        token.assert_awaited_once_with("test-mint", raise_on_error=True)
         async with aiosqlite.connect(self.db) as db:
             async with db.execute(
-                "SELECT amount_tokens, status, tp_data, sl_price, sl_token_pct FROM limit_orders"
+                "SELECT amount_tokens, entry_mcap, status, tp_data, sl_price, sl_token_pct, "
+                "wallet_address, token_decimals FROM limit_orders"
             ) as cursor:
                 self.assertEqual(
                     await cursor.fetchall(),
-                    [(12_345_678, "active", '[{"pct": "+20%", "token": "50%"}]', "-10%", "100%")],
+                    [(15_000_000, 25000, "active", '[{"pct": "+20%", "token": "50%"}]',
+                      "-10%", "100%", WALLET, 6)],
                 )
         sell = AsyncMock(return_value={"success": True, "signature": "test-signature"})
-        with patch.object(limit_order, "get_token_data", new=AsyncMock(return_value={"mcap": 40000})), \
-                patch.object(limit_order, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+        price = AsyncMock(side_effect=[{"mcap": 24999}, {"mcap": 25000}, {"mcap": 40000}])
+        balance = AsyncMock(return_value=BALANCE)
+        with patch.object(limit_order, "get_token_data", price), \
+                patch.object(limit_order, "get_token_balance_info", balance), \
                 patch.object(limit_order, "sell_to_usdc", new=sell), \
                 patch.object(limit_order, "notify", new=AsyncMock()):
             await limit_order.limit_engine._check_all()
+            sell.assert_not_awaited()
             await limit_order.limit_engine._check_all()
-        sell.assert_awaited_once_with(user_id=1, token_mint="test-mint", amount_tokens=12_345_678)
+            await limit_order.limit_engine._check_all()
+        balance.assert_awaited_once_with(1, "test-mint")
+        sell.assert_awaited_once_with(
+            user_id=1, token_mint="test-mint", amount_tokens=15_000_000, expected_wallet=WALLET
+        )
         async with aiosqlite.connect(self.db) as db:
             async with db.execute("SELECT status, tx_signature FROM limit_orders") as cursor:
                 self.assertEqual(await cursor.fetchone(), ("submitted", "test-signature"))
@@ -449,10 +551,9 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
         await limit_order.create_limit_order(
             user_id=1, side="sell", token_mint="test-mint", token_symbol="TOK",
             entry_mcap=30_000, amount_tokens=12_345_678, request_id="low-balance",
+            wallet_address=WALLET, token_decimals=6,
         )
-        balance = AsyncMock(return_value={
-            "success": True, "raw_amount": 12_345_677, "decimals": 6,
-        })
+        balance = AsyncMock(return_value=dict(BALANCE, raw_amount=12_345_677))
         sell = AsyncMock(return_value={"success": True, "signature": "should-not-submit"})
         with patch.object(limit_order, "get_token_data", new=AsyncMock(return_value={"mcap": 40_000})), \
                 patch.object(limit_order, "get_token_balance_info", balance, create=True), \
@@ -470,6 +571,89 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status, "needs_review")
         self.assertIn("balance", error.lower())
 
+    async def test_auto_sell_rechecks_balance_before_execution(self):
+        ctx = context()
+        ctx.user_data.pop("entry_mcap_value")
+        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)):
+            self.assertEqual(
+                await trade_ui.confirm_limit(callback("confirm_limit"), ctx), ConversationHandler.END
+            )
+        sell = AsyncMock()
+        with patch.object(limit_order, "get_token_data", new=AsyncMock(return_value={"mcap": 25000})), \
+                patch.object(limit_order, "get_token_balance_info",
+                             new=AsyncMock(return_value=dict(BALANCE, raw_amount=14_999_999))), \
+                patch.object(limit_order, "sell_to_usdc", sell), \
+                patch.object(limit_order, "notify", new=AsyncMock()):
+            await limit_order.limit_engine._check_all()
+        sell.assert_not_awaited()
+        async with aiosqlite.connect(self.db) as db:
+            async with db.execute("SELECT status, error_msg FROM limit_orders") as cursor:
+                status, error = await cursor.fetchone()
+        self.assertEqual(status, "needs_review")
+        self.assertIn("balance", error.lower())
+
+    async def test_engine_rejects_wallet_and_decimal_mismatches(self):
+        cases = [
+            ("other-wallet", dict(BALANCE, wallet_address=str(Pubkey.new_unique())), "wallet"),
+            ("missing-wallet", {"success": False, "error": "No wallet linked"}, "balance"),
+            ("wrong-decimals", dict(BALANCE, decimals=9), "decimals"),
+        ]
+        for request_id, info, expected_error in cases:
+            with self.subTest(request_id=request_id):
+                result = await limit_order.create_limit_order(
+                    user_id=1, side="sell", token_mint="test-mint", token_symbol="TOK",
+                    entry_mcap=25000, amount_tokens=1_000_000, request_id=request_id,
+                    wallet_address=WALLET, token_decimals=6,
+                )
+                sell = AsyncMock()
+                with patch.object(limit_order, "get_token_data", new=AsyncMock(return_value=TOKEN)), \
+                        patch.object(limit_order, "get_token_balance_info", new=AsyncMock(return_value=info)), \
+                        patch.object(limit_order, "sell_to_usdc", sell), \
+                        patch.object(limit_order, "notify", new=AsyncMock()):
+                    await limit_order.limit_engine._check_all()
+                sell.assert_not_awaited()
+                async with aiosqlite.connect(self.db) as db:
+                    async with db.execute(
+                        "SELECT status, error_msg FROM limit_orders WHERE id = ?", (result["order_id"],)
+                    ) as cursor:
+                        status, error = await cursor.fetchone()
+                self.assertEqual(status, "needs_review")
+                self.assertIn(expected_error, error.lower())
+
+    async def test_invalid_market_caps_are_rejected_at_creation_and_execution(self):
+        for value in (float("nan"), float("inf"), float("-inf"), 0, -1, "invalid", None):
+            with self.subTest(value=value):
+                result = await limit_order.create_limit_order(
+                    user_id=1, side="sell", token_mint="test-mint", token_symbol="TOK",
+                    entry_mcap=value, amount_tokens=1, wallet_address=WALLET, token_decimals=6,
+                )
+                self.assertFalse(result["success"])
+        await limit_order.create_limit_order(
+            user_id=1, side="sell", token_mint="test-mint", token_symbol="TOK",
+            entry_mcap=25000, amount_tokens=1, wallet_address=WALLET, token_decimals=6,
+        )
+        sell = AsyncMock()
+        for value in (float("nan"), float("inf"), float("-inf"), 0, -1, "invalid", None):
+            with self.subTest(execution_value=value), \
+                    patch.object(limit_order, "get_token_data", new=AsyncMock(return_value={"mcap": value})), \
+                    patch.object(limit_order, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                    patch.object(limit_order, "sell_to_usdc", sell):
+                await limit_order.limit_engine._check_all()
+        for value in (float("nan"), float("inf"), float("-inf"), 0, -1, "invalid", None):
+            with self.subTest(stored_value=value):
+                async with aiosqlite.connect(self.db) as db:
+                    await db.execute("UPDATE limit_orders SET entry_mcap = ?", (value,))
+                    await db.commit()
+                with patch.object(limit_order, "get_token_data", new=AsyncMock(return_value=TOKEN)), \
+                        patch.object(limit_order, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                        patch.object(limit_order, "sell_to_usdc", sell):
+                    await limit_order.limit_engine._check_all()
+        sell.assert_not_awaited()
+        async with aiosqlite.connect(self.db) as db:
+            async with db.execute("SELECT status FROM limit_orders") as cursor:
+                self.assertEqual(await cursor.fetchone(), ("active",))
+
     async def test_engine_marks_balance_lookup_failures_needs_review_without_selling(self):
         scenarios = (
             ("failed-lookup", AsyncMock(return_value={"success": False, "error": "RPC failure"})),
@@ -480,6 +664,7 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
                 await limit_order.create_limit_order(
                     user_id=1, side="sell", token_mint="test-mint", token_symbol="TOK",
                     entry_mcap=30_000, amount_tokens=12_345_678, request_id=request_id,
+                    wallet_address=WALLET, token_decimals=6,
                 )
                 sell = AsyncMock(return_value={"success": True, "signature": "must-not-submit"})
                 with patch.object(limit_order, "get_token_data",
@@ -501,6 +686,7 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
         await limit_order.create_limit_order(
             user_id=1, side="sell", token_mint="test-mint", token_symbol="TOK",
             entry_mcap=30_000, amount_tokens=12_345_678, request_id="no-retry",
+            wallet_address=WALLET, token_decimals=6,
         )
         token_data = AsyncMock(return_value={"mcap": 40_000})
         balance = AsyncMock(return_value={"success": False, "error": "RPC failure"})
@@ -525,6 +711,7 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
         await limit_order.create_limit_order(
             user_id=1, side="sell", token_mint="test-mint", token_symbol="TOK",
             entry_mcap=30_000, amount_tokens=12_345_678, request_id="visible-review",
+            wallet_address=WALLET, token_decimals=6,
         )
         async with aiosqlite.connect(self.db) as db:
             await db.execute(
@@ -547,12 +734,88 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("#1 SELL TOK", displayed_text)
         self.assertIn("Status: needs_review", displayed_text)
 
+    async def test_cancel_is_owned_sell_only_and_cannot_cancel_processing(self):
+        sell_order = await limit_order.create_limit_order(
+            user_id=1, side="sell", token_mint="mint", token_symbol="T", entry_mcap=1000,
+            amount_tokens=1, wallet_address=WALLET, token_decimals=6,
+        )
+        buy_order = await limit_order.create_limit_order(
+            user_id=1, side="buy", token_mint="mint", token_symbol="T",
+            entry_mcap=1000, amount_usdc=5,
+        )
+        sell_id, buy_id = sell_order["order_id"], buy_order["order_id"]
+        with patch.object(limit_order_handlers, "DB_PATH", self.db):
+            view = callback("active_orders")
+            await limit_order_handlers.limits_command(view, context())
+            buttons = view.callback_query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+            callbacks = [button.callback_data for row in buttons for button in row]
+            self.assertIn(f"cancel_limit_sell_{sell_id}", callbacks)
+            self.assertNotIn(f"cancel_limit_sell_{buy_id}", callbacks)
+            for order_id, user_id in ((sell_id, 2), (buy_id, 1)):
+                update = callback(f"cancel_limit_sell_{order_id}", user_id=user_id)
+                await limit_order_handlers.cancel_limit_sell(update, context())
+                self.assertIn("not cancelled", update.callback_query.answer.await_args.args[0])
+            update = callback(f"cancel_limit_sell_{sell_id}")
+            await limit_order_handlers.cancel_limit_sell(update, context())
+            self.assertIn("cancelled", update.callback_query.answer.await_args.args[0])
+        async with aiosqlite.connect(self.db) as db:
+            async with db.execute("SELECT id, status FROM limit_orders ORDER BY id") as cursor:
+                self.assertEqual(await cursor.fetchall(), [(sell_id, "cancelled"), (buy_id, "active")])
+
+    async def test_cancel_and_engine_claim_are_atomic(self):
+        result = await limit_order.create_limit_order(
+            user_id=1, side="sell", token_mint="test-mint", token_symbol="T", entry_mcap=1000,
+            amount_tokens=1, wallet_address=WALLET, token_decimals=6,
+        )
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def token_data(*args):
+            started.set()
+            await release.wait()
+            return TOKEN
+
+        sell = AsyncMock()
+        with patch.object(limit_order_handlers, "DB_PATH", self.db), \
+                patch.object(limit_order, "get_token_data", side_effect=token_data), \
+                patch.object(limit_order, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                patch.object(limit_order, "sell_to_usdc", sell):
+            check = asyncio.create_task(limit_order.limit_engine._check_all())
+            await started.wait()
+            update = callback(f"cancel_limit_sell_{result['order_id']}")
+            await limit_order_handlers.cancel_limit_sell(update, context())
+            release.set()
+            await check
+        self.assertIn("cancelled", update.callback_query.answer.await_args.args[0])
+        sell.assert_not_awaited()
+
+        result = await limit_order.create_limit_order(
+            user_id=1, side="sell", token_mint="test-mint", token_symbol="T", entry_mcap=1000,
+            amount_tokens=1, wallet_address=WALLET, token_decimals=6,
+        )
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def balance(*args):
+            started.set()
+            await release.wait()
+            return BALANCE
+
+        with patch.object(limit_order_handlers, "DB_PATH", self.db), \
+                patch.object(limit_order, "get_token_data", new=AsyncMock(return_value=TOKEN)), \
+                patch.object(limit_order, "get_token_balance_info", side_effect=balance), \
+                patch.object(limit_order, "sell_to_usdc", new=AsyncMock(
+                    return_value={"success": True, "signature": "mock"})) as sell, \
+                patch.object(limit_order, "notify", new=AsyncMock()):
+            check = asyncio.create_task(limit_order.limit_engine._check_all())
+            await started.wait()
+            update = callback(f"cancel_limit_sell_{result['order_id']}")
+            await limit_order_handlers.cancel_limit_sell(update, context())
+            release.set()
+            await check
+        self.assertIn("not cancelled", update.callback_query.answer.await_args.args[0])
+        sell.assert_awaited_once()
+
     async def test_concurrent_confirmation_only_creates_once(self):
         ctx, first, second = context(), callback("confirm_limit"), callback("confirm_limit")
-        ctx.user_data.update(
-            limit_sell_amount_raw=1_000_000, limit_sell_amount_ui="1",
-            limit_sell_amount_mint="test-mint", limit_sell_amount_decimals=6,
-        )
         started, release = asyncio.Event(), asyncio.Event()
 
         async def create(**kwargs):
@@ -561,6 +824,7 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
             return {"success": True}
 
         with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)), \
                 patch.object(trade_ui, "create_limit_order", side_effect=create) as create_order:
             pending = asyncio.create_task(trade_ui.confirm_limit(first, ctx))
             await started.wait()
@@ -573,49 +837,206 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_concurrent_duplicate_creations_are_atomic(self):
         values = dict(user_id=1, side="sell", token_mint="mint", token_symbol="T",
-                      entry_mcap=1000, amount_tokens=123, request_id="same-request")
+                      entry_mcap=1000, amount_tokens=123, request_id="same-request",
+                      wallet_address=WALLET, token_decimals=6)
         results = await asyncio.gather(
             limit_order.create_limit_order(**values), limit_order.create_limit_order(**values)
         )
         self.assertEqual(sorted(result["already_created"] for result in results), [False, True])
+        self.assertEqual(results[0]["order_id"], results[1]["order_id"])
+        retry = await limit_order.create_limit_order(**dict(values, entry_mcap=float("nan")))
+        self.assertTrue(retry["already_created"])
+        self.assertEqual(retry["order_id"], results[0]["order_id"])
+        other_user = await limit_order.create_limit_order(**dict(values, user_id=2))
+        self.assertFalse(other_user["success"])
         async with aiosqlite.connect(self.db) as db:
             async with db.execute("SELECT count(*) FROM limit_orders") as cursor:
                 self.assertEqual((await cursor.fetchone())[0], 1)
 
+    async def test_database_requires_unique_request_ids(self):
+        async with aiosqlite.connect(self.db) as db:
+            with self.assertRaises(aiosqlite.IntegrityError):
+                await db.execute("INSERT INTO limit_orders (created_at) VALUES ('now')")
+            await db.rollback()
+        result = await limit_order.create_limit_order(
+            user_id=1, side="sell", token_mint="mint", token_symbol="T", entry_mcap=1000,
+            amount_tokens=1, wallet_address=WALLET, token_decimals=6,
+        )
+        self.assertTrue(result["success"])
+        async with aiosqlite.connect(self.db) as db:
+            with self.assertRaises(aiosqlite.IntegrityError):
+                await db.execute("UPDATE limit_orders SET request_id = NULL WHERE id = ?", (result["order_id"],))
+            await db.rollback()
+
+    async def test_buy_retry_after_failed_sell_response_keeps_original_request(self):
+        ctx, buy = context(side="buy"), callback("confirm_limit")
+        buy.callback_query.edit_message_text.side_effect = RuntimeError("Telegram unavailable")
+        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)):
+            self.assertEqual(await trade_ui.confirm_limit(buy, ctx), "AWAIT_TOKEN")
+            ctx.user_data["side"] = "sell"
+            sell = callback("confirm_limit")
+            sell.callback_query.edit_message_text.side_effect = RuntimeError("Telegram unavailable")
+            self.assertEqual(await trade_ui.confirm_limit(sell, ctx), "AWAIT_TOKEN")
+            ctx.user_data["side"] = "buy"
+            retry = callback("confirm_limit")
+            self.assertEqual(await trade_ui.confirm_limit(retry, ctx), ConversationHandler.END)
+        self.assertIn("already exists", retry.callback_query.edit_message_text.await_args.args[0])
+        async with aiosqlite.connect(self.db) as db:
+            async with db.execute("SELECT side, COUNT(*) FROM limit_orders GROUP BY side ORDER BY side") as cursor:
+                self.assertEqual(await cursor.fetchall(), [("buy", 1), ("sell", 1)])
+
+    async def test_uncertain_sell_submission_does_not_refresh_snapshot(self):
+        ctx = context()
+        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(side_effect=[
+                BALANCE, dict(BALANCE, raw_amount=20_000_000),
+        ])), patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)), \
+                patch.object(trade_ui, "create_limit_order", new=AsyncMock(side_effect=RuntimeError("DB error"))) as create:
+            self.assertEqual(await trade_ui.confirm_limit(callback("confirm_limit"), ctx), "AWAIT_TOKEN")
+            retry = callback("confirm_limit")
+            self.assertEqual(await trade_ui.confirm_limit(retry, ctx), "AWAIT_TOKEN")
+        self.assertIn("changed", retry.callback_query.message.reply_text.await_args.args[0])
+        create.assert_awaited_once()
+
     async def test_retry_after_confirmation_message_failure_does_not_duplicate(self):
         ctx, update = context(), callback("confirm_limit")
-        ctx.user_data.update(
-            limit_sell_amount_raw=1_000_000, limit_sell_amount_ui="1",
-            limit_sell_amount_mint="test-mint", limit_sell_amount_decimals=6,
-        )
         update.callback_query.edit_message_text.side_effect = RuntimeError("Telegram unavailable")
-        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)):
+        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                patch.object(trade_ui, "get_token_data", new=AsyncMock(side_effect=[TOKEN, {"mcap": 40000}])) as token:
             self.assertEqual(await trade_ui.confirm_limit(update, ctx), "AWAIT_TOKEN")
             retry = callback("confirm_limit")
             self.assertEqual(await trade_ui.confirm_limit(retry, ctx), ConversationHandler.END)
-        self.assertIn("already created", retry.callback_query.edit_message_text.await_args.args[0])
+        token.assert_awaited_once()
+        self.assertIn("already exists", retry.callback_query.edit_message_text.await_args.args[0])
         async with aiosqlite.connect(self.db) as db:
             async with db.execute("SELECT COUNT(*) FROM limit_orders") as cursor:
                 self.assertEqual((await cursor.fetchone())[0], 1)
 
+    async def test_order_retry_after_process_restart_uses_durable_request_key(self):
+        for side in ("buy", "sell"):
+            with self.subTest(side=side):
+                original_context = context(side=side)
+                menu = callback()
+                await trade_ui.show_limit_ui(menu, original_context)
+                rows = menu.callback_query.message.edit_text.await_args.kwargs[
+                    "reply_markup"
+                ].inline_keyboard
+                request_callback = next(
+                    button.callback_data for row in rows for button in row
+                    if button.callback_data and button.callback_data.startswith("confirm_limit_")
+                )
+                failed_response = callback(request_callback)
+                failed_response.callback_query.edit_message_text.side_effect = RuntimeError(
+                    "Telegram unavailable"
+                )
+                token_data = AsyncMock(return_value=TOKEN)
+                balance = AsyncMock(return_value=BALANCE)
+                with patch.object(trade_ui, "get_token_balance_info", balance), \
+                        patch.object(trade_ui, "get_token_data", token_data):
+                    self.assertEqual(
+                        await trade_ui.confirm_limit(failed_response, original_context), "AWAIT_TOKEN"
+                    )
+
+                restarted_context = context(side=side)
+                retry = callback(request_callback)
+                with patch.object(trade_ui, "get_token_balance_info", balance), \
+                        patch.object(trade_ui, "get_token_data", token_data), \
+                        patch.object(limit_order_handlers, "DB_PATH", self.db):
+                    await limit_order_handlers.retry_limit_order_result(retry, restarted_context)
+                self.assertIn("already exists", retry.callback_query.edit_message_text.await_args.args[0])
+                if side == "sell":
+                    balance.assert_awaited_once()
+                    token_data.assert_awaited_once()
+        async with aiosqlite.connect(self.db) as db:
+            async with db.execute("SELECT side, COUNT(*) FROM limit_orders GROUP BY side ORDER BY side") as cursor:
+                self.assertEqual(await cursor.fetchall(), [("buy", 1), ("sell", 1)])
+
+    async def test_committed_order_callback_resolves_without_active_mint(self):
+        request_id = "a" * 32
+        await limit_order.create_limit_order(
+            user_id=1, side="sell", token_mint="mint", token_symbol="T",
+            entry_mcap=1000, amount_tokens=1, request_id=request_id,
+            wallet_address=WALLET, token_decimals=6,
+        )
+        ctx = context()
+        ctx.user_data.pop("mint")
+        ctx.user_data["side"] = "buy"
+        update = callback(f"confirm_limit_{request_id}")
+        with patch.object(trade_ui, "create_limit_order", new=AsyncMock()) as create:
+            self.assertEqual(await trade_ui.confirm_limit(update, ctx), ConversationHandler.END)
+        self.assertIn("already exists", update.callback_query.edit_message_text.await_args.args[0])
+        create.assert_not_awaited()
+
+    async def test_stale_callback_cannot_create_order_for_another_trade(self):
+        old_context = context(side="buy")
+        old_menu = callback()
+        await trade_ui.show_limit_ui(old_menu, old_context)
+        old_rows = old_menu.callback_query.message.edit_text.await_args.kwargs[
+            "reply_markup"
+        ].inline_keyboard
+        old_callback = next(
+            button.callback_data for row in old_rows for button in row
+            if button.callback_data and button.callback_data.startswith("confirm_limit_")
+        )
+
+        current_context = context(side="sell")
+        current_menu = callback()
+        await trade_ui.show_limit_ui(current_menu, current_context)
+        current_rows = current_menu.callback_query.message.edit_text.await_args.kwargs[
+            "reply_markup"
+        ].inline_keyboard
+        current_callback = next(
+            button.callback_data for row in current_rows for button in row
+            if button.callback_data and button.callback_data.startswith("confirm_limit_")
+        )
+        create = AsyncMock(return_value={"success": True})
+        with patch.object(trade_ui, "create_limit_order", create), \
+                patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)):
+            stale = callback(old_callback)
+            self.assertEqual(await trade_ui.confirm_limit(stale, current_context), "AWAIT_TOKEN")
+            create.assert_not_awaited()
+            self.assertIn("stale", stale.callback_query.message.reply_text.await_args.args[0])
+
+            valid = callback(current_callback)
+            self.assertEqual(
+                await trade_ui.confirm_limit(valid, current_context), ConversationHandler.END
+            )
+        create.assert_awaited_once()
+        self.assertEqual(create.await_args.kwargs["side"], "sell")
+        self.assertEqual(create.await_args.kwargs["request_id"], current_callback.removeprefix("confirm_limit_"))
+
+    async def test_retry_returns_existing_order_even_if_balance_changes(self):
+        ctx, update = context(), callback("confirm_limit")
+        update.callback_query.edit_message_text.side_effect = RuntimeError("Telegram unavailable")
+        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(side_effect=[
+                BALANCE, {"success": False},
+        ])) as balance, patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)) as token:
+            self.assertEqual(await trade_ui.confirm_limit(update, ctx), "AWAIT_TOKEN")
+            ctx.user_data["sl"] = "-20%"
+            retry = callback("confirm_limit")
+            self.assertEqual(await trade_ui.confirm_limit(retry, ctx), ConversationHandler.END)
+        token.assert_awaited_once()
+        balance.assert_awaited_once()
+        self.assertIn("already exists", retry.callback_query.edit_message_text.await_args.args[0])
+        async with aiosqlite.connect(self.db) as db:
+            async with db.execute("SELECT amount_tokens FROM limit_orders") as cursor:
+                self.assertEqual(await cursor.fetchall(), [(15_000_000,)])
+
     async def test_new_order_after_success_gets_new_request_id(self):
         ctx = context()
-        ctx.user_data.update(
-            limit_sell_amount_raw=1_000_000, limit_sell_amount_ui="1",
-            limit_sell_amount_mint="test-mint", limit_sell_amount_decimals=6,
-        )
-        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)):
+        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(
+                side_effect=[BALANCE, dict(BALANCE, raw_amount=2_000_000)])), \
+                patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)):
             self.assertEqual(
-                await trade_ui.confirm_limit(callback("confirm_limit"), ctx), ConversationHandler.END
+                await trade_ui.confirm_limit(callback("confirm_limit", message_id=43), ctx),
+                ConversationHandler.END
             )
             first_id = ctx.user_data["limit_order_request_id"]
 
             await trade_ui.trade_menu(callback("trade_menu"), ctx)
             ctx.user_data.update(
                 mint="test-mint", symbol="TOK", side="sell", trade_mode="limit",
-                entry_mcap="30.00K", entry_mcap_value=30000,
-                limit_sell_amount_raw=2_000_000, limit_sell_amount_ui="2",
-                limit_sell_amount_mint="test-mint", limit_sell_amount_decimals=6,
             )
             self.assertEqual(
                 await trade_ui.confirm_limit(callback("confirm_limit"), ctx), ConversationHandler.END
@@ -626,7 +1047,7 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
                 rows = await cursor.fetchall()
         self.assertEqual(len(rows), 2)
         self.assertNotEqual(rows[0][0], rows[1][0])
-        self.assertEqual([row[1] for row in rows], [1_000_000, 2_000_000])
+        self.assertEqual([row[1] for row in rows], [15_000_000, 2_000_000])
 
     async def test_existing_orders_survive_idempotency_migration(self):
         legacy = os.path.join(self.temp.name, "legacy.db")
@@ -649,7 +1070,7 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
             await limit_order.init_limit_db()
         async with aiosqlite.connect(legacy) as db:
             async with db.execute("SELECT amount_tokens, status, request_id FROM limit_orders") as cursor:
-                self.assertEqual(await cursor.fetchone(), (123, "active", None))
+                self.assertEqual(await cursor.fetchone(), (123, "needs_review", None))
 
 
 class ConversationRoutingTests(unittest.TestCase):
@@ -702,6 +1123,15 @@ class ConversationRoutingTests(unittest.TestCase):
             trade._conversations[(7, 1)] = state
             match = trade.check_update(update_for(text="1.5"))
             self.assertIs(match[2].callback, expected)
+
+        fallback = next(
+            handler for handler in handlers
+            if isinstance(handler, CallbackQueryHandler)
+            and handler.callback is limit_order_handlers.retry_limit_order_result
+        )
+        self.assertIsNotNone(fallback.check_update(
+            update_for(data="confirm_limit_" + "a" * 32)
+        ))
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 _clients = {}
 
 
-async def get_client(user_id: int):
+async def get_client(user_id: int, *, expected_wallet: str | None = None):
     pk_b58 = await get_wallet(user_id)
 
     if not pk_b58:
@@ -34,6 +34,8 @@ async def get_client(user_id: int):
 
     payer = Keypair.from_base58_string(pk_b58)
     wallet_address = str(payer.pubkey())
+    if expected_wallet is not None and wallet_address != expected_wallet:
+        raise ValueError("Active wallet does not match the limit order wallet.")
 
     cached = _clients.get(user_id)
 
@@ -107,12 +109,14 @@ async def buy_with_usdc(
 async def sell_to_usdc(
     user_id: int,
     token_mint: str,
-    amount_tokens: int
+    amount_tokens: int,
+    *,
+    expected_wallet: str | None = None
 ) -> dict:
 
     try:
         settings = await get_settings(user_id)
-        client = await get_client(user_id)
+        client = await get_client(user_id, expected_wallet=expected_wallet)
 
         if hasattr(client.config, "priority_fee_lamports"):
             client.config.priority_fee_lamports = (
