@@ -259,17 +259,70 @@ class LimitUIAsyncTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(trade_ui, "get_token_balance_info", side_effect=slow):
             self.assertFalse((await trade_ui.read_token_balance(1, "mint"))["success"])
 
-    async def test_entry_mcap_route_and_invalid_retry(self):
+    async def test_entry_mcap_input_is_silent_and_refreshes_existing_menu(self):
         ctx = context(side="buy")
         start = callback("edit_entry_mcap")
         self.assertEqual(await trade_ui.edit_entry_mcap_start(start, ctx), "AWAIT_ENTRY_MCAP")
         start.callback_query.answer.assert_awaited_once()
-        self.assertEqual(
-            await trade_ui.edit_entry_mcap_save(text_update("bad"), ctx), "AWAIT_ENTRY_MCAP"
-        )
-        with patch.object(trade_ui, "refresh_ui", new=AsyncMock(return_value="AWAIT_TOKEN")):
-            self.assertEqual(await trade_ui.edit_entry_mcap_save(text_update("40.15"), ctx), "AWAIT_TOKEN")
+        self.assertEqual(start.callback_query.answer.await_args.args, ())
+        self.assertEqual(start.callback_query.answer.await_args.kwargs, {})
+        start.callback_query.message.reply_text.assert_not_awaited()
+
+        invalid = text_update("bad")
+        self.assertEqual(await trade_ui.edit_entry_mcap_save(invalid, ctx), "AWAIT_ENTRY_MCAP")
+        invalid.message.reply_text.assert_not_awaited()
+        invalid.message.delete.assert_awaited_once()
+        ctx.bot.edit_message_text.assert_not_awaited()
+        ctx.bot.send_message.assert_not_awaited()
+
+        valid = text_update("40.15")
+        self.assertEqual(await trade_ui.edit_entry_mcap_save(valid, ctx), "AWAIT_TOKEN")
         self.assertEqual(ctx.user_data["entry_mcap_value"], 40150)
+        self.assertEqual(ctx.user_data["entry_mcap"], "40.15K")
+        valid.message.reply_text.assert_not_awaited()
+        valid.message.delete.assert_awaited_once()
+        ctx.bot.edit_message_text.assert_awaited_once()
+        edit = ctx.bot.edit_message_text.await_args.kwargs
+        self.assertEqual((edit["chat_id"], edit["message_id"]), (7, 42))
+        buttons = [button for row in edit["reply_markup"].inline_keyboard for button in row]
+        self.assertIn("Entry Mcap: 40.15K", [button.text for button in buttons])
+        ctx.bot.send_message.assert_not_awaited()
+
+    async def test_entry_mcap_formats_large_values_with_compact_units(self):
+        for raw, displayed, expected in (
+            ("1", "1.00K", 1_000),
+            ("1000", "1.00M", 1_000_000),
+            ("1000000", "1.00B", 1_000_000_000),
+            ("1500.25", "1.50M", 1_500_250),
+        ):
+            with self.subTest(raw=raw):
+                ctx, update = context(side="buy"), text_update(raw)
+                self.assertEqual(await trade_ui.edit_entry_mcap_save(update, ctx), "AWAIT_TOKEN")
+                self.assertEqual(ctx.user_data["entry_mcap_value"], expected)
+                self.assertEqual(ctx.user_data["entry_mcap"], displayed)
+                update.message.reply_text.assert_not_awaited()
+                update.message.delete.assert_awaited_once()
+                ctx.bot.edit_message_text.assert_awaited_once()
+                ctx.bot.send_message.assert_not_awaited()
+
+    async def test_invalid_entry_mcap_does_not_change_saved_value(self):
+        for raw in ("0", "-1", "NaN", "Infinity", "1e9", "9" * 129):
+            with self.subTest(raw=raw):
+                ctx, update = context(side="buy"), text_update(raw)
+                self.assertEqual(await trade_ui.edit_entry_mcap_save(update, ctx), "AWAIT_ENTRY_MCAP")
+                self.assertEqual(ctx.user_data["entry_mcap_value"], 30000)
+                update.message.reply_text.assert_not_awaited()
+                ctx.bot.edit_message_text.assert_not_awaited()
+                ctx.bot.send_message.assert_not_awaited()
+
+    async def test_entry_mcap_refresh_failure_does_not_send_duplicate_menu(self):
+        ctx = context(side="buy")
+        ctx.bot.edit_message_text.side_effect = RuntimeError("Telegram unavailable")
+        update = text_update("40")
+        with self.assertRaisesRegex(RuntimeError, "Telegram unavailable"):
+            await trade_ui.edit_entry_mcap_save(update, ctx)
+        update.message.delete.assert_awaited_once()
+        ctx.bot.send_message.assert_not_awaited()
 
     async def test_old_sell_controls_do_not_prompt(self):
         ctx = context()

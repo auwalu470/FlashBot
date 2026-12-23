@@ -34,58 +34,49 @@ async def edit_entry_mcap_start(update: Update, context: ContextTypes.DEFAULT_TY
     context.user_data["trade_chat_id"] = query.message.chat_id
     context.user_data["trade_message_id"] = query.message.message_id
 
-    await query.message.reply_text(
-        "📊 **Enter Entry Mcap**\n\n"
-        "Example: `30` or `40.15`\n"
-        "Enter numbers only.",
-        parse_mode=ParseMode.MARKDOWN
-    )
-
     return "AWAIT_ENTRY_MCAP"
 
 
 async def edit_entry_mcap_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    raw = update.message.text.strip()
-
-    # Accept numbers such as 30 or 40.15 only
-    if not re.fullmatch(r"\d+(?:\.\d+)?", raw):
-        await update.message.reply_text(
-            "❌ Invalid Entry Mcap.\n"
-            "Enter numbers only, e.g. 30 or 40.15."
-        )
-        try:
-            await update.message.delete()
-        except Exception:
-            pass
-        return "AWAIT_ENTRY_MCAP"
+    message = update.message
+    raw = (message.text or "").strip()
 
     try:
-        value = Decimal(raw)
-
-        if not value.is_finite() or value <= 0:
+        if len(raw) > 128 or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", raw):
             raise InvalidOperation
-
-        formatted = f"{value:.2f}K"
-
-    except (InvalidOperation, ValueError):
-        await update.message.reply_text(
-            "❌ Invalid Entry Mcap. Try again."
-        )
+        value = Decimal(raw)
+        with localcontext() as decimal_context:
+            decimal_context.prec = max(28, len(value.as_tuple().digits) + 3)
+            market_cap = value * Decimal("1000")
+        numeric_value = float(market_cap)
+        if (not value.is_finite() or value <= 0
+                or not math.isfinite(numeric_value) or numeric_value <= 0):
+            raise InvalidOperation
+    except (InvalidOperation, ValueError, OverflowError):
         try:
-            await update.message.delete()
+            await message.delete()
         except Exception:
-            pass
+            logger.warning("Failed to delete invalid Entry Mcap input", exc_info=True)
         return "AWAIT_ENTRY_MCAP"
+
+    if market_cap >= Decimal("1000000000"):
+        formatted = f"{market_cap / Decimal('1000000000'):.2f}B"
+    elif market_cap >= Decimal("1000000"):
+        formatted = f"{market_cap / Decimal('1000000'):.2f}M"
+    elif market_cap >= Decimal("1000"):
+        formatted = f"{market_cap / Decimal('1000'):.2f}K"
+    else:
+        formatted = f"{market_cap:.2f}"
+
+    try:
+        await message.delete()
+    except Exception:
+        logger.warning("Failed to delete valid Entry Mcap input", exc_info=True)
 
     context.user_data["entry_mcap"] = formatted
-    context.user_data["entry_mcap_value"] = float(value * Decimal("1000"))
+    context.user_data["entry_mcap_value"] = numeric_value
 
-    try:
-        await update.message.delete()
-    except Exception:
-        pass
-
-    return await refresh_ui(update, context)
+    return await show_limit_ui(update, context, existing_only=True)
     
 
 def format_pct(value, kind):
@@ -453,9 +444,6 @@ async def send_ui(update, context, text, buttons, is_new_message=False, existing
             if existing_only:
                 raise
 
-    if existing_only:
-        raise ValueError("Trade menu is no longer available")
-
     # Idan akwai Trade Menu da aka ajiye
     old_id = context.user_data.get("trade_message_id")
     old_chat = context.user_data.get("trade_chat_id", chat_id)
@@ -472,6 +460,11 @@ async def send_ui(update, context, text, buttons, is_new_message=False, existing
         except Exception as e:
             if "Message is not modified" in str(e):
                 return True
+            if existing_only:
+                raise
+
+    if existing_only:
+        raise ValueError("Trade menu is no longer available")
 
     # Idan babu tsohon menu, aika sabo
     message = await context.bot.send_message(
