@@ -59,7 +59,7 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         self.update = SimpleNamespace(
             callback_query=None,
             effective_user=SimpleNamespace(id=1),
-            effective_chat=SimpleNamespace(id=7),
+            effective_chat=SimpleNamespace(id=7, type="private"),
         )
         for name, result in (
             ("get_portfolio_summary", {}),
@@ -69,11 +69,11 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             mock.start()
             self.addCleanup(mock.stop)
 
-    def assert_dashboard(self):
+    def assert_dashboard(self, total_balance="$10.00"):
         self.assertEqual(
             self.events[-1][1]["text"],
             "⚡ **FlashBot Dashboard**\n\n"
-            "💰 **Total Balance:** `$10.00`\n"
+            f"💰 **Total Balance:** `{total_balance}`\n"
             "💼 **Open Positions:** `0`\n"
             "📊 **Unrealized PnL:** 🟢 `$0.00` (+0.0%)\n\n"
             "_Use the menu below to trade._",
@@ -81,6 +81,83 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.context.user_data["token_preview_message_id"], 42)
         self.context.bot.edit_message_text.assert_not_awaited()
         self.context.bot.edit_message_caption.assert_not_awaited()
+
+    async def test_successful_zero_balance_is_displayed_as_zero(self):
+        with patch.object(
+            info_handlers, "get_balances", new=AsyncMock(return_value={"total_usdc": 0})
+        ):
+            await info_handlers.start_cmd(self.update, self.context)
+        self.assert_dashboard("$0.00")
+
+    async def test_balance_error_is_displayed_as_unavailable(self):
+        with patch.object(
+            info_handlers,
+            "get_balances",
+            new=AsyncMock(return_value={"error": "balance_unavailable"}),
+        ):
+            await info_handlers.start_cmd(self.update, self.context)
+        self.assert_dashboard("Unavailable")
+
+    async def test_sol_balance_rpc_exception_is_displayed_as_unavailable(self):
+        with patch.object(
+            info_handlers,
+            "get_balances",
+            new=AsyncMock(side_effect=RuntimeError("SOL RPC unavailable")),
+        ):
+            with self.assertLogs("info_handlers", level="WARNING"):
+                await info_handlers.start_cmd(self.update, self.context)
+        self.assert_dashboard("Unavailable")
+
+    async def test_group_dashboard_hides_portfolio_without_fetching_it(self):
+        for chat_type in ("group", "supergroup"):
+            with self.subTest(chat_type=chat_type):
+                self.update.effective_chat.type = chat_type
+                with patch.object(
+                    info_handlers, "get_balances",
+                    new=AsyncMock(return_value={"total_usdc": 987.65}),
+                ) as balances, patch.object(
+                    info_handlers, "get_portfolio_summary",
+                    new=AsyncMock(return_value={
+                        "position_count": 17,
+                        "total_unrealized_pnl": 123.45,
+                        "unrealized_pnl_pct": 12.3,
+                    }),
+                ) as summary:
+                    await info_handlers.start_cmd(self.update, self.context)
+                balances.assert_not_awaited()
+                summary.assert_not_awaited()
+                self.assertEqual(
+                    self.events[-1][1]["text"],
+                    "⚡ **FlashBot Dashboard**\n\n"
+                    "💰 **Total Balance:** `Hidden in group chats`\n"
+                    "💼 **Open Positions:** `Hidden in group chats`\n"
+                    "📊 **Unrealized PnL:** Hidden in group chats\n\n"
+                    "_Use the menu below to trade._",
+                )
+
+    async def test_private_dashboard_preserves_portfolio_format(self):
+        with patch.object(
+            info_handlers, "get_balances",
+            new=AsyncMock(return_value={"total_usdc": 987.65}),
+        ) as balances, patch.object(
+            info_handlers, "get_portfolio_summary",
+            new=AsyncMock(return_value={
+                "position_count": 17,
+                "total_unrealized_pnl": -123.45,
+                "unrealized_pnl_pct": -12.3,
+            }),
+        ) as summary:
+            await info_handlers.start_cmd(self.update, self.context)
+        balances.assert_awaited_once_with(1)
+        summary.assert_awaited_once_with(1)
+        self.assertEqual(
+            self.events[-1][1]["text"],
+            "⚡ **FlashBot Dashboard**\n\n"
+            "💰 **Total Balance:** `$987.65`\n"
+            "💼 **Open Positions:** `17`\n"
+            "📊 **Unrealized PnL:** 🔴 `$123.45` (-12.3%)\n\n"
+            "_Use the menu below to trade._",
+        )
 
     async def set_preview(self, enabled):
         await settings_manager.update_setting(1, "token_preview", int(enabled))

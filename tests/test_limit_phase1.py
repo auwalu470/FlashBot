@@ -68,7 +68,7 @@ def callback(data="refresh_ui", *, user_id=1, chat_id=7, message_id=42):
     )
     return SimpleNamespace(
         callback_query=query, message=None, effective_message=message,
-        effective_user=query.from_user, effective_chat=SimpleNamespace(id=chat_id),
+        effective_user=query.from_user, effective_chat=SimpleNamespace(id=chat_id, type="private"),
     )
 
 
@@ -76,7 +76,7 @@ def text_update(text):
     message = SimpleNamespace(text=text, delete=AsyncMock(), reply_text=AsyncMock())
     return SimpleNamespace(
         callback_query=None, message=message, effective_message=message,
-        effective_user=SimpleNamespace(id=1), effective_chat=SimpleNamespace(id=7),
+        effective_user=SimpleNamespace(id=1), effective_chat=SimpleNamespace(id=7, type="private"),
     )
 
 
@@ -224,11 +224,12 @@ class LimitUIAsyncTests(unittest.IsolatedAsyncioTestCase):
         client.__aenter__ = AsyncMock(return_value=client)
         client.__aexit__ = AsyncMock(return_value=None)
         client.get_balance = AsyncMock(return_value=SimpleNamespace(value=0))
+        client.get_account_info = AsyncMock(return_value=SimpleNamespace(value=object()))
         client.get_token_account_balance = AsyncMock(side_effect=RuntimeError("RPC unavailable"))
         with patch.object(fund_manager, "get_wallet", new=AsyncMock(return_value=wallet)), \
                 patch.object(fund_manager, "AsyncClient", return_value=client), \
                 patch.object(fund_manager, "get_pending_rewards", new=AsyncMock(return_value=0)):
-            self.assertEqual((await fund_manager.get_balances(1))["usdc"], 0)
+            self.assertEqual((await fund_manager.get_balances(1))["error"], "balance_unavailable")
             with self.assertRaises(RuntimeError):
                 await fund_manager.get_balances(1, strict=True)
 
@@ -416,7 +417,7 @@ class LimitUIAsyncTests(unittest.IsolatedAsyncioTestCase):
         update.callback_query.answer.assert_awaited_once()
         ctx.bot.send_message.assert_not_awaited()
 
-    async def test_refresh_updates_existing_preview_without_replacing_it(self):
+    async def test_refresh_keeps_existing_preview_without_replacing_it(self):
         ctx, update = context("buy"), callback()
         ctx.user_data["token_preview_message_id"] = 55
         settings = SimpleNamespace(token_preview=False)
@@ -425,10 +426,12 @@ class LimitUIAsyncTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(trade_ui, "get_settings", new=AsyncMock(return_value=settings)):
             await trade_ui.refresh_limit_callback(update, ctx)
             await asyncio.gather(*ctx.application.tasks)
-        ctx.bot.edit_message_text.assert_awaited_once()
-        self.assertEqual(ctx.bot.edit_message_text.await_args.kwargs["message_id"], 55)
+        update.callback_query.message.edit_text.assert_awaited_once()
+        ctx.bot.edit_message_text.assert_not_awaited()
+        ctx.bot.edit_message_caption.assert_not_awaited()
         ctx.bot.delete_message.assert_not_awaited()
         ctx.bot.send_message.assert_not_awaited()
+        ctx.bot.send_photo.assert_not_awaited()
 
     async def test_stale_refresh_callback_does_not_update_current_menu(self):
         ctx, update = context("buy"), callback(message_id=41)
@@ -970,7 +973,10 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(side=side):
                 original_context = context(side=side)
                 menu = callback()
-                await trade_ui.show_limit_ui(menu, original_context)
+                with patch.object(
+                    trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)
+                ):
+                    await trade_ui.show_limit_ui(menu, original_context)
                 rows = menu.callback_query.message.edit_text.await_args.kwargs[
                     "reply_markup"
                 ].inline_keyboard
@@ -1034,7 +1040,10 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
 
         current_context = context(side="sell")
         current_menu = callback()
-        await trade_ui.show_limit_ui(current_menu, current_context)
+        with patch.object(
+            trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)
+        ):
+            await trade_ui.show_limit_ui(current_menu, current_context)
         current_rows = current_menu.callback_query.message.edit_text.await_args.kwargs[
             "reply_markup"
         ].inline_keyboard
@@ -1058,6 +1067,112 @@ class LimitDatabaseTests(unittest.IsolatedAsyncioTestCase):
         create.assert_awaited_once()
         self.assertEqual(create.await_args.kwargs["side"], "sell")
         self.assertEqual(create.await_args.kwargs["request_id"], current_callback.removeprefix("confirm_limit_"))
+
+    async def test_limit_confirmation_rejects_changed_order_context(self):
+        changes = (
+            ("mint", "another-mint"),
+            ("symbol", "OTHER"),
+            ("side", "sell"),
+            ("selected_amt", "$20"),
+            ("entry_mcap", "40.00K"),
+            ("entry_mcap_value", 40_000),
+            ("mcap", 40_000),
+            ("tps", [{"pct": "+30%", "token": "25%"}]),
+            ("sl", "-20%"),
+            ("sl_token_pct", "50%"),
+        )
+        for key, changed_value in changes:
+            with self.subTest(setting=key):
+                ctx, menu = context(side="buy"), callback()
+                await trade_ui.show_limit_ui(menu, ctx)
+                rows = menu.callback_query.message.edit_text.await_args.kwargs[
+                    "reply_markup"
+                ].inline_keyboard
+                old_callback = next(
+                    button.callback_data for row in rows for button in row
+                    if button.callback_data and button.callback_data.startswith("confirm_limit_")
+                )
+                ctx.user_data[key] = changed_value
+                stale = callback(old_callback)
+                create = AsyncMock(return_value={"success": True, "order_id": 1})
+                with patch.object(trade_ui, "create_limit_order", create):
+                    self.assertEqual(
+                        await trade_ui.confirm_limit(stale, ctx), "AWAIT_TOKEN"
+                    )
+                create.assert_not_awaited()
+                self.assertIn(
+                    "stale",
+                    stale.callback_query.message.reply_text.await_args.args[0],
+                )
+
+    async def test_limit_confirmation_rejects_replaced_menu_message(self):
+        ctx, original = context(side="buy"), callback(message_id=42)
+        await trade_ui.show_limit_ui(original, ctx)
+        rows = original.callback_query.message.edit_text.await_args.kwargs[
+            "reply_markup"
+        ].inline_keyboard
+        old_callback = next(
+            button.callback_data for row in rows for button in row
+            if button.callback_data and button.callback_data.startswith("confirm_limit_")
+        )
+        replacement = callback(message_id=99)
+        await trade_ui.show_limit_ui(replacement, ctx)
+        stale = callback(old_callback, message_id=42)
+        create = AsyncMock(return_value={"success": True, "order_id": 1})
+        with patch.object(trade_ui, "create_limit_order", create):
+            self.assertEqual(await trade_ui.confirm_limit(stale, ctx), "AWAIT_TOKEN")
+        create.assert_not_awaited()
+        self.assertIn("stale", stale.callback_query.message.reply_text.await_args.args[0])
+
+    async def test_limit_sell_confirmation_rejects_changed_displayed_balance(self):
+        ctx, menu = context(side="sell"), callback()
+        with patch.object(
+            trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)
+        ):
+            await trade_ui.show_limit_ui(menu, ctx)
+        rows = menu.callback_query.message.edit_text.await_args.kwargs[
+            "reply_markup"
+        ].inline_keyboard
+        confirm_callback = next(
+            button.callback_data for row in rows for button in row
+            if button.callback_data and button.callback_data.startswith("confirm_limit_")
+        )
+        changed_balance = dict(BALANCE, raw_amount=20_000_000)
+        create = AsyncMock(return_value={"success": True, "order_id": 1})
+        with patch.object(
+            trade_ui, "get_token_balance_info", new=AsyncMock(return_value=changed_balance)
+        ), patch.object(trade_ui, "create_limit_order", create):
+            stale = callback(confirm_callback)
+            self.assertEqual(await trade_ui.confirm_limit(stale, ctx), "AWAIT_TOKEN")
+        create.assert_not_awaited()
+        self.assertIn(
+            "balance changed",
+            stale.callback_query.message.reply_text.await_args.args[0],
+        )
+
+    async def test_group_limit_sell_confirmation_hides_token_quantity(self):
+        ctx, menu = context(), callback()
+        menu.effective_chat.type = "supergroup"
+        await trade_ui.show_limit_ui(menu, ctx)
+        rows = menu.callback_query.message.edit_text.await_args.kwargs[
+            "reply_markup"
+        ].inline_keyboard
+        confirm_callback = next(
+            button.callback_data for row in rows for button in row
+            if button.callback_data and button.callback_data.startswith("confirm_limit_")
+        )
+        confirm = callback(confirm_callback)
+        confirm.effective_chat.type = "supergroup"
+        create = AsyncMock(return_value={"success": True, "order_id": 1})
+        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(return_value=BALANCE)), \
+                patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)), \
+                patch.object(trade_ui, "create_limit_order", create):
+            self.assertEqual(
+                await trade_ui.confirm_limit(confirm, ctx), ConversationHandler.END
+            )
+        result_text = confirm.callback_query.edit_message_text.await_args.args[0]
+        self.assertIn("Token Quantity: Hidden in group chats", result_text)
+        self.assertNotIn("15.000000", result_text)
 
     async def test_retry_returns_existing_order_even_if_balance_changes(self):
         ctx, update = context(), callback("confirm_limit")

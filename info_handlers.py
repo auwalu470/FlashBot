@@ -146,23 +146,33 @@ async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query:
         await query.answer()
 
-    summary = await get_portfolio_summary(uid)
-    bal = await get_balances(uid)
-
-    total_bal = bal.get("total_usdc", 0.0) if "error" not in bal else 0.0
-    open_pos = summary.get("position_count", 0)
-    un_pnl = summary.get("total_unrealized_pnl", 0.0)
-    pnl_pct = summary.get("unrealized_pnl_pct", 0.0)
-
-    pnl_emoji = "🟢" if un_pnl >= 0 else "🔴"
+    if getattr(update.effective_chat, "type", None) == "private":
+        summary = await get_portfolio_summary(uid)
+        try:
+            bal = await get_balances(uid)
+        except Exception:
+            logger.warning("Could not retrieve dashboard balance", exc_info=True)
+            bal = {"error": "balance_unavailable"}
+        total_bal = (
+            f"${bal['total_usdc']:.2f}"
+            if not bal.get("error")
+            else "Unavailable"
+        )
+        open_pos = summary.get("position_count", 0)
+        un_pnl = summary.get("total_unrealized_pnl", 0.0)
+        pnl_pct = summary.get("unrealized_pnl_pct", 0.0)
+        pnl_emoji = "🟢" if un_pnl >= 0 else "🔴"
+        pnl_display = f"{pnl_emoji} `${abs(un_pnl):.2f}` ({pnl_pct:+.1f}%)"
+    else:
+        total_bal = "Hidden in group chats"
+        open_pos = "Hidden in group chats"
+        pnl_display = "Hidden in group chats"
 
     text = (
         f"⚡ **FlashBot Dashboard**\n\n"
-        f"💰 **Total Balance:** `${total_bal:.2f}`\n"
+        f"💰 **Total Balance:** `{total_bal}`\n"
         f"💼 **Open Positions:** `{open_pos}`\n"
-        f"📊 **Unrealized PnL:** "
-        f"{pnl_emoji} `${abs(un_pnl):.2f}` "
-        f"({pnl_pct:+.1f}%)\n\n"
+        f"📊 **Unrealized PnL:** {pnl_display}\n\n"
         f"_Use the menu below to trade._"
     )
 

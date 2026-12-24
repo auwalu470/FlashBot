@@ -152,9 +152,22 @@ async def toggle_setting(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif key == "auto_slip": key = "auto_slippage"
     elif key == "daily_summary": key = "daily_summary"
     
-    s = await get_settings(query.from_user.id)
-    current = getattr(s, key)
-    await update_setting(query.from_user.id, key, not current)
+    if key == "token_preview":
+        from trade_ui import preview_lock, send_token_preview
+        async with preview_lock(update, context):
+            s = await get_settings(query.from_user.id)
+            current = s.token_preview
+            await update_setting(query.from_user.id, key, not current)
+            if ((not current and context.user_data.get("mint")
+                 and context.user_data.get("trade_message_id")
+                 and not context.user_data.get("limit_view_closed"))
+                    or (current and context.user_data.get("token_preview_message_id"))):
+                if not await send_token_preview(update, context, enabled=not current, locked=True):
+                    await query.message.reply_text("❌ Could not update token preview. Please try again.")
+    else:
+        s = await get_settings(query.from_user.id)
+        current = getattr(s, key)
+        await update_setting(query.from_user.id, key, not current)
     if key == "auto_slippage": 
         await menu_slip(update, context)
     else: 

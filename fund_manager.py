@@ -1,10 +1,13 @@
 import os
+import logging
 import aiosqlite
 from base58 import b58decode
 from solana.rpc.async_api import AsyncClient
 from solana.rpc.commitment import Confirmed
+from solana.rpc.core import RPCException
 from solders.keypair import Keypair
 from solders.pubkey import Pubkey as PublicKey
+from solders.rpc.errors import InvalidParamsMessage
 from solders.transaction import Transaction
 from solders.message import Message
 # An gyara wannan layin a nan
@@ -15,6 +18,43 @@ from spl.token.constants import TOKEN_PROGRAM_ID
 from config import SOLANA_RPC_URL, USDC_MINT
 from security import get_wallet
 from fee_manager import get_pending_rewards
+from decimal import Decimal, InvalidOperation
+
+
+async def _dashboard_token_balance(client, account):
+    try:
+        value = (await client.get_token_account_balance(account)).value
+        if value is None:
+            raise ValueError("Invalid token account balance response")
+        return value
+    except RPCException as exc:
+        error = exc.args[0] if exc.args else None
+        if (not isinstance(error, InvalidParamsMessage)
+                or not error.message.startswith("Invalid param: could not find account")):
+            raise
+        if (await client.get_account_info(account)).value is None:
+            return None
+        raise
+
+
+def _usdc_amount(value):
+    try:
+        decimals = int(value.decimals)
+        if decimals != 6:
+            raise ValueError("Invalid USDC account balance")
+        raw = getattr(value, "amount", None)
+        text = getattr(value, "ui_amount_string", None)
+        if raw is None and text is None:
+            raise ValueError("Missing USDC account balance")
+        amount = Decimal(int(raw)).scaleb(-decimals) if raw is not None else Decimal(text)
+        if (not amount.is_finite() or amount < 0
+                or amount.scaleb(decimals) != amount.scaleb(decimals).to_integral_value()):
+            raise ValueError("Invalid USDC account balance")
+        if text is not None and Decimal(text) != amount:
+            raise ValueError("Inconsistent USDC account balance")
+        return amount
+    except (AttributeError, ValueError, TypeError, InvalidOperation) as exc:
+        raise ValueError("Invalid USDC account balance") from exc
 
 async def get_balances(user_id: int, *, strict: bool = False) -> dict:
     pk_b58 = await get_wallet(user_id)
@@ -28,15 +68,20 @@ async def get_balances(user_id: int, *, strict: bool = False) -> dict:
         sol_bal = sol_resp.value / 1e9
         usdc_ata = get_associated_token_address(pubkey, PublicKey.from_string(USDC_MINT))
         try:
-            usdc_resp = await client.get_token_account_balance(usdc_ata)
-            usdc_bal = usdc_resp.value.ui_amount or 0.0
+            token_value = await _dashboard_token_balance(client, usdc_ata)
+            exact = Decimal(0) if token_value is None else _usdc_amount(token_value)
+            usdc_bal = float(exact)
         except Exception:
             if strict:
                 raise
-            usdc_bal = 0.0
+            logging.getLogger(__name__).warning("Could not read USDC balance", exc_info=True)
+            return {"error": "balance_unavailable"}
 
     pending = await get_pending_rewards(user_id)
-    return {"wallet": str(pubkey), "sol": sol_bal, "usdc": usdc_bal, "pending_rewards_usdc": pending, "total_usdc": usdc_bal + pending}
+    result = {"wallet": str(pubkey), "sol": sol_bal, "usdc": usdc_bal, "pending_rewards_usdc": pending, "total_usdc": usdc_bal + pending}
+    if strict:
+        result["usdc_exact"] = format(exact, "f")
+    return result
 
 async def transfer_usdc(user_id: int, to_wallet: str, amount_usdc: float) -> dict:
     pk_b58 = await get_wallet(user_id)
@@ -106,7 +151,7 @@ async def get_token_balance(user_id: int, mint: str) -> int:
         except Exception:
             return 0
     
-async def get_token_balance_info(user_id: int, mint: str) -> dict:
+async def get_token_balance_info(user_id: int, mint: str, *, missing_as_zero: bool = False) -> dict:
     pk_b58 = await get_wallet(user_id)
 
     if not pk_b58:
@@ -129,11 +174,20 @@ async def get_token_balance_info(user_id: int, mint: str) -> dict:
             commitment=Confirmed
         ) as client:
 
-            resp = await client.get_token_account_balance(ata)
+            value = (await _dashboard_token_balance(client, ata) if missing_as_zero
+                     else (await client.get_token_account_balance(ata)).value)
+            if value is None:
+                return {
+                    "success": False,
+                    "account_missing": True,
+                    "error": "Token account does not exist.",
+                }
 
-            raw_amount = int(resp.value.amount)
-            decimals = int(resp.value.decimals)
-            ui_amount = float(resp.value.ui_amount or 0)
+            raw_amount = int(value.amount)
+            decimals = int(value.decimals)
+            if missing_as_zero and (raw_amount < 0 or not 0 <= decimals <= 255):
+                raise ValueError("Invalid token account balance")
+            ui_amount = float(value.ui_amount or 0)
 
             return {
                 "success": True,

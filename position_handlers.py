@@ -8,6 +8,15 @@ async def positions_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query: await query.answer(); uid = query.from_user.id
     else: uid = update.effective_user.id
 
+    if getattr(update.effective_chat, "type", None) != "private":
+        text = "Positions are available in private chat only."
+        keyboard = [[InlineKeyboardButton("⬅️ Back", callback_data="back")]]
+        if query:
+            await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard))
+        else:
+            await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard))
+        return
+
     summary = await get_portfolio_summary(uid)
     if not summary["positions"]:
         text = "📭 _No open positions._"
