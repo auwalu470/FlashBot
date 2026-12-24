@@ -118,6 +118,8 @@ class TradeDashboardTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_market_confirmation_rejects_changed_context_and_accepts_current(self):
         ctx, menu = self.make_context("market", "buy"), callback(message_id=42)
+        mint = str(Pubkey.new_unique())
+        ctx.user_data["mint"] = mint
         await trade_ui.show_market_ui(menu, ctx)
         ctx.user_data["selected_amt"] = "$20"
         with patch.object(trade_ui, "buy_with_usdc", new=AsyncMock(
@@ -127,7 +129,7 @@ class TradeDashboardTests(unittest.IsolatedAsyncioTestCase):
             buy.assert_not_awaited()
             await trade_ui.show_market_ui(menu, ctx)
             await trade_ui.confirm_trade(callback("confirm_market"), ctx)
-            buy.assert_awaited_once_with(1, "test-mint", 20.0)
+            buy.assert_awaited_once_with(1, mint, 20.0)
 
     async def test_balance_errors_are_not_reported_as_zero(self):
         with patch.object(trade_ui, "get_balances", new=AsyncMock(return_value={"error": "no_wallet"})), \

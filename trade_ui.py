@@ -20,10 +20,21 @@ from price_feed import get_token_data
 from limit_order import create_limit_order, get_limit_order_by_request_id
 
 from decimal import Decimal, InvalidOperation, localcontext
+from solders.pubkey import Pubkey
 
 logger = logging.getLogger(__name__)
 BALANCE_TIMEOUT = 8
 _preview_locks = weakref.WeakValueDictionary()
+
+
+def is_valid_token_mint(mint: str) -> bool:
+    if not isinstance(mint, str):
+        return False
+    try:
+        Pubkey.from_string(mint)
+        return True
+    except ValueError:
+        return False
 
 
 def preview_lock(update, context):
@@ -1467,11 +1478,11 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     amount_str = str(context.user_data.get("selected_amt", "$5")).strip()
     slip = float(context.user_data.get("slip", 1.0))
 
-    if not mint:
+    if not is_valid_token_mint(mint):
         await query.edit_message_text(
-            "❌ Missing token address. Please start again."
+            "❌ Missing or invalid token address. Please send a valid Solana token mint address:"
         )
-        return ConversationHandler.END
+        return "AWAIT_TOKEN"
 
     if side not in ("buy", "sell"):
         await query.edit_message_text("❌ Invalid trade side.")
