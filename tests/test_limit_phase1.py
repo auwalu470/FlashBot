@@ -97,8 +97,9 @@ class LimitUIAsyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("edit_entry_mcap", callbacks)
         self.assertIn("refresh_ui", callbacks)
         text = update.callback_query.message.edit_text.await_args.kwargs["text"]
-        self.assertIn("100% of available tokens", text)
-        self.assertIn("may execute on the next check", text)
+        self.assertNotIn("Sell: 100% of available tokens", text)
+        self.assertNotIn("Trigger: market cap at order creation", text)
+        self.assertNotIn("The order may execute on the next check.", text)
         self.assertIn("TP/SL settings are saved but not executed", text)
         self.assertRegex(
             next(button.callback_data for row in rows for button in row

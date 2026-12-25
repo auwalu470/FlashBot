@@ -18,6 +18,7 @@ from history import log_trade
 from fee_manager import has_traded_before, record_trade
 from price_feed import get_token_data
 from limit_order import create_limit_order, get_limit_order_by_request_id
+from keyboards import get_main_menu_keyboard
 
 from decimal import Decimal, InvalidOperation, localcontext
 from solders.pubkey import Pubkey
@@ -245,14 +246,21 @@ async def dashboard_header(update, context, *, balance_text=None, balance_snapsh
     text = (
         f"🪙{data.get('token_name') or 'Unknown Token'} ({symbol})\n"
         f"C.A: {data.get('mint', '')}\n\n"
-        f"Mcap: {compact_number(data.get('mcap'))}      💱 24H.Vol: {compact_number(data.get('volume'))}\n"
-        f"Price: {format_price(data.get('price'))}  💧 Liq.: {compact_number(data.get('liquidity'))}\n\n"
+        f"Mcap: {compact_number(data.get('mcap'))}  💧 Liq.: {compact_number(data.get('liquidity'))}\n\n"
     )
     if side == "buy":
         selected = str(data.get("selected_amt", "$5"))
-        if not selected.startswith("$"):
-            selected = "$" + selected
-        return text + f"BUY {symbol} ({selected})\nAvailable Balance {balance_text}"
+        amount_text = selected.removeprefix("$").replace(",", "").strip()
+        try:
+            amount = Decimal(amount_text)
+            if not amount.is_finite():
+                raise InvalidOperation
+            places = max(2, -amount.as_tuple().exponent)
+            selected = f"${amount:,.{places}f}"
+        except (InvalidOperation, ValueError):
+            if not selected.startswith("$"):
+                selected = "$" + selected
+        return text + f"BUY {symbol}: {selected}\nAvailable Balance: {balance_text}"
     return text + f"SELL {symbol} Token: {balance_text}"
 
 
@@ -638,11 +646,6 @@ async def show_limit_ui(update: Update, context: ContextTypes.DEFAULT_TYPE, is_n
     else:
         request_id = uuid4().hex
     if side == "sell":
-        header += (
-            "\n\nSell: 100% of available tokens\n"
-            "Trigger: market cap at order creation\n"
-            "The order may execute on the next check."
-        )
         if (any(tp.get("pct") != "Not Set" for tp in tps)
                 or sl != "Not Set"):
             header += "\n\n⚠️ TP/SL settings are saved but not executed by the limit engine."
@@ -1055,35 +1058,7 @@ async def trade_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, *, answ
     context.user_data["sl"] = "Not Set"
     context.user_data["sl_token_pct"] = "00%"
 
-    text = (
-        "Please Send the **Token Mint Address** "
-        "you want to trade:"
-    )
-
-    keyboard = InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton("⬅️ Back", callback_data="back")
-        ]
-    ])
-
-    try:
-        message = await query.message.edit_text(
-            text,
-            reply_markup=keyboard,
-            parse_mode=ParseMode.MARKDOWN
-        )
-    except Exception:
-        message = await update.effective_message.reply_text(
-            text,
-            reply_markup=keyboard,
-            parse_mode=ParseMode.MARKDOWN
-        )
-
-    context.user_data["trade_prompt_id"] = message.message_id
-    context.user_data["trade_chat_id"] = message.chat_id
-    context.user_data["trade_message_id"] = None
-
-    return "AWAIT_TOKEN"
+    return await show_market_ui(update, context)
 async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     query = update.callback_query
     cancel_limit_refresh(context)
@@ -1093,9 +1068,12 @@ async def back_to_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         await query.message.reply_text("❌ Could not remove token preview. Please try again.")
         return "AWAIT_TOKEN"
     context.user_data.pop("trade_message_id", None)
-
-    # Return to main Trade Menu
-    return await trade_menu(update, context, answered=True)
+    await query.edit_message_text(
+        "🏠 **FlashBot Main Menu**",
+        reply_markup=get_main_menu_keyboard(),
+        parse_mode=ParseMode.MARKDOWN,
+    )
+    return ConversationHandler.END
 
 # ================= 3. HANDLERS =================
 
@@ -1585,8 +1563,11 @@ async def confirm_limit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         symbol = data.get("symbol", "TOKEN")
         side = data.get("side", "buy")
 
-        if not mint:
-            await query.message.reply_text("❌ Missing token address.")
+        if not is_valid_token_mint(mint):
+            await query.message.reply_text(
+                "❌ Missing or invalid token address. "
+                "Please send a valid Solana token mint address:"
+            )
             return "AWAIT_TOKEN"
         if side not in ("buy", "sell"):
             await query.message.reply_text("❌ Invalid order side.")

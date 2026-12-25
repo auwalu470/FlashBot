@@ -12,7 +12,67 @@ from telegram.ext import ConversationHandler
 import fund_manager
 import settings_handlers
 import trade_ui
-from test_limit_phase1 import BALANCE, TOKEN, callback, context, text_update
+from keyboards import get_main_menu_keyboard
+
+
+MINT = str(Pubkey.new_unique())
+BALANCE = {
+    "success": True, "raw_amount": 15_000_000, "decimals": 6,
+    "ui_amount": 15.0, "wallet_address": str(Pubkey.new_unique()),
+}
+TOKEN = {
+    "price": "0.02", "mcap": 25000, "volume": 400, "liquidity": 500,
+    "symbol": "TOK", "name": "Token", "image": None,
+}
+
+
+class TestApplication:
+    def __init__(self):
+        self.tasks = []
+
+    def create_task(self, coroutine, *, update):
+        task = asyncio.create_task(coroutine)
+        self.tasks.append(task)
+        return task
+
+
+def context(side="sell"):
+    return SimpleNamespace(
+        user_data={
+            "mint": MINT, "side": side, "trade_mode": "limit",
+            "trade_message_id": 42, "trade_chat_id": 7,
+            "entry_mcap": "30.00K", "entry_mcap_value": 30000,
+            "tps": [{"pct": "+20%", "token": "50%"}],
+            "sl": "-10%", "sl_token_pct": "100%",
+        },
+        bot=SimpleNamespace(
+            edit_message_text=AsyncMock(), edit_message_caption=AsyncMock(),
+            send_message=AsyncMock(), send_photo=AsyncMock(), delete_message=AsyncMock(),
+        ),
+        application=TestApplication(),
+    )
+
+
+def callback(data="refresh_ui", *, user_id=1, chat_id=7, message_id=42):
+    message = SimpleNamespace(
+        message_id=message_id, chat_id=chat_id, edit_text=AsyncMock(), reply_text=AsyncMock()
+    )
+    query = SimpleNamespace(
+        data=data, message=message, from_user=SimpleNamespace(id=user_id),
+        answer=AsyncMock(), edit_message_text=AsyncMock(),
+    )
+    return SimpleNamespace(
+        callback_query=query, message=None, effective_message=message,
+        effective_user=query.from_user, effective_chat=SimpleNamespace(id=chat_id, type="private"),
+    )
+
+
+def text_update(text):
+    message = SimpleNamespace(text=text, delete=AsyncMock(), reply_text=AsyncMock())
+    return SimpleNamespace(
+        callback_query=None, message=message, effective_message=message,
+        effective_user=SimpleNamespace(id=1), effective_chat=SimpleNamespace(id=7, type="private"),
+    )
 
 
 class TradeDashboardTests(unittest.IsolatedAsyncioTestCase):
@@ -35,7 +95,7 @@ class TradeDashboardTests(unittest.IsolatedAsyncioTestCase):
         ctx = context(side)
         ctx.user_data.update(
             trade_mode=mode, token_name="Fomo Coin", symbol="FOMO",
-            mint="test-mint", mcap=87060, volume=24000,
+            mint=MINT, mcap=87060, volume=24000,
             price="8.678123e-5", liquidity=28000, selected_amt="10",
         )
         return ctx
@@ -50,19 +110,25 @@ class TradeDashboardTests(unittest.IsolatedAsyncioTestCase):
                     kwargs = update.callback_query.message.edit_text.await_args.kwargs
                     lines = kwargs["text"].splitlines()
                     self.assertEqual(lines[0], "🪙Fomo Coin (FOMO)")
-                    self.assertEqual(lines[1], "C.A: test-mint")
+                    self.assertEqual(lines[1], f"C.A: {MINT}")
                     self.assertEqual(lines[2], "")
-                    self.assertEqual(lines[3], "Mcap: $87.06K      💱 24H.Vol: $24.00K")
-                    self.assertEqual(lines[4], "Price: $0.0₍₄₎8678123  💧 Liq.: $28.00K")
-                    self.assertEqual(lines[5], "")
+                    self.assertEqual(lines[3], "Mcap: $87.06K  💧 Liq.: $28.00K")
+                    self.assertEqual(lines[4], "")
+                    self.assertNotIn("Price:", kwargs["text"])
+                    self.assertNotIn("24H.Vol", kwargs["text"])
                     if side == "buy":
-                        self.assertEqual(lines[6:8], [
-                            "BUY FOMO ($10)", "Available Balance $95.123456"
+                        self.assertEqual(lines[5:7], [
+                            "BUY FOMO: $10.00", "Available Balance: $95.123456"
                         ])
                         self.assertNotIn("15.000000", kwargs["text"])
                     else:
-                        self.assertEqual(lines[6], "SELL FOMO Token: 15.000000")
+                        self.assertEqual(lines[5], "SELL FOMO Token: 15.000000")
                         self.assertNotIn("95.123456", kwargs["text"])
+                        if mode == "limit":
+                            self.assertIn("TP/SL settings are saved but not executed", kwargs["text"])
+                            self.assertNotIn("Sell: 100% of available tokens", kwargs["text"])
+                            self.assertNotIn("Trigger: market cap at order creation", kwargs["text"])
+                            self.assertNotIn("The order may execute on the next check.", kwargs["text"])
                     callbacks = [
                         button.callback_data
                         for row in kwargs["reply_markup"].inline_keyboard
@@ -102,12 +168,94 @@ class TradeDashboardTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("95.123456", text)
                 self.assertNotIn("15.000000", text)
 
+    async def test_main_menu_opens_trade_dashboard_without_a_mint(self):
+        ctx, update = context(), callback("trade_menu")
+        self.assertEqual(await trade_ui.trade_menu(update, ctx), "AWAIT_TOKEN")
+        self.assertNotIn("mint", ctx.user_data)
+        kwargs = update.callback_query.message.edit_text.await_args.kwargs
+        self.assertIn("BUY TOKEN: $5.00\nAvailable Balance: $95.123456", kwargs["text"])
+        self.assertNotIn("Please Send", kwargs["text"])
+        callbacks = {
+            button.callback_data
+            for row in kwargs["reply_markup"].inline_keyboard
+            for button in row if button.callback_data
+        }
+        self.assertTrue({
+            "switch_mode_market", "switch_mode_limit", "side_buy", "side_sell",
+            "val_$5", "edit_tp_0", "edit_sl", "back_to_trade", "confirm_market",
+        } <= callbacks)
+        update.callback_query.answer.assert_awaited_once()
+
+    async def test_back_returns_to_main_menu_and_preserves_settings(self):
+        for mode in ("market", "limit"):
+            with self.subTest(mode=mode):
+                ctx, update = self.make_context(mode, "buy"), callback("back_to_trade")
+                saved = {
+                    key: ctx.user_data[key]
+                    for key in ("mint", "trade_mode", "side", "selected_amt", "tps", "sl")
+                }
+                self.assertEqual(await trade_ui.back_to_trade(update, ctx), ConversationHandler.END)
+                kwargs = update.callback_query.edit_message_text.await_args.kwargs
+                self.assertEqual(update.callback_query.edit_message_text.await_args.args[0],
+                                 "🏠 **FlashBot Main Menu**")
+                self.assertEqual(kwargs["reply_markup"], get_main_menu_keyboard())
+                self.assertEqual({key: ctx.user_data[key] for key in saved}, saved)
+                self.assertNotIn("trade_message_id", ctx.user_data)
+
+    async def test_confirmations_reject_missing_and_invalid_mints(self):
+        with patch.object(trade_ui, "get_limit_order_by_request_id", new=AsyncMock(return_value=None)), \
+                patch.object(trade_ui, "create_limit_order", new=AsyncMock()) as create, \
+                patch.object(trade_ui, "buy_with_usdc", new=AsyncMock()) as buy, \
+                patch.object(trade_ui, "sell_to_usdc", new=AsyncMock()) as sell:
+            for mode in ("market", "limit"):
+                for side in ("buy", "sell"):
+                    for mint in (None, "invalid-mint"):
+                        with self.subTest(mode=mode, side=side, mint=mint):
+                            ctx, menu = self.make_context(mode, side), callback()
+                            ctx.user_data["mint"] = mint
+                            if mode == "market":
+                                await trade_ui.show_market_ui(menu, ctx)
+                                confirm = callback("confirm_market")
+                                result = await trade_ui.confirm_trade(confirm, ctx)
+                                prompt = confirm.callback_query.edit_message_text.await_args.args[0]
+                            else:
+                                confirm = callback("confirm_limit")
+                                result = await trade_ui.confirm_limit(confirm, ctx)
+                                prompt = confirm.callback_query.message.reply_text.await_args.args[0]
+                            self.assertEqual(result, "AWAIT_TOKEN")
+                            self.assertIn("valid Solana token mint address", prompt)
+            create.assert_not_awaited()
+            buy.assert_not_awaited()
+            sell.assert_not_awaited()
+
+    async def test_valid_mint_limit_confirmations_create_orders(self):
+        for side in ("buy", "sell"):
+            with self.subTest(side=side):
+                ctx, update = self.make_context("limit", side), callback("confirm_limit")
+                with patch.object(trade_ui, "get_limit_order_by_request_id", new=AsyncMock(return_value=None)), \
+                        patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)), \
+                        patch.object(trade_ui, "create_limit_order", new=AsyncMock(
+                            return_value={"success": True}
+                        )) as create:
+                    self.assertEqual(await trade_ui.confirm_limit(update, ctx), ConversationHandler.END)
+                self.assertEqual(create.await_args.kwargs["token_mint"], MINT)
+                self.assertEqual(create.await_args.kwargs["side"], side)
+
+    async def test_buy_selected_amount_preserves_precision(self):
+        for selected, formatted in (("$5", "$5.00"), ("10.1234", "$10.1234")):
+            with self.subTest(selected=selected):
+                ctx = self.make_context("market", "buy")
+                ctx.user_data["selected_amt"] = selected
+                header = await trade_ui.dashboard_header(callback(), ctx)
+                self.assertIn(f"BUY FOMO: {formatted}\nAvailable Balance: $95.123456", header)
+                self.assertEqual(ctx.user_data["selected_amt"], selected)
+
     async def test_market_confirm_rejects_old_message_after_failed_deletion(self):
         ctx, original = self.make_context("market", "buy"), callback(message_id=42)
         ctx.bot.delete_message.side_effect = RuntimeError("delete failed")
         ctx.bot.send_message.return_value = SimpleNamespace(message_id=100)
         await trade_ui.show_market_ui(original, ctx)
-        replacement = text_update("a" * 32)
+        replacement = text_update(str(Pubkey.new_unique()))
         with patch.object(trade_ui, "get_token_data", new=AsyncMock(return_value=TOKEN)):
             await trade_ui.receive_token_address(replacement, ctx)
         old = callback("confirm_market", message_id=42)
@@ -146,8 +294,9 @@ class TradeDashboardTests(unittest.IsolatedAsyncioTestCase):
                 await trade_ui.refresh_limit_callback(update, ctx)
                 await asyncio.gather(*ctx.application.tasks)
             text = update.callback_query.message.edit_text.await_args.kwargs["text"]
-            self.assertIn("Mcap: $25.00K      💱 24H.Vol: $400.00", text)
-            self.assertIn("Price: $0.02  💧 Liq.: $500.00", text)
+            self.assertIn("Mcap: $25.00K  💧 Liq.: $500.00", text)
+            self.assertNotIn("Price:", text)
+            self.assertNotIn("24H.Vol", text)
             self.assertIn("$95.123456" if side == "buy" else "15.000000", text)
             update.callback_query.message.edit_text.assert_awaited_once()
             ctx.bot.send_message.assert_not_awaited()
@@ -172,7 +321,7 @@ class TradeDashboardTests(unittest.IsolatedAsyncioTestCase):
     async def test_selected_amount_changes_header_without_sending_preview(self):
         ctx, update = self.make_context("market", "buy"), callback("val_$20")
         await trade_ui.select_amount(update, ctx)
-        self.assertIn("BUY FOMO ($20)", update.callback_query.message.edit_text.await_args.kwargs["text"])
+        self.assertIn("BUY FOMO: $20.00", update.callback_query.message.edit_text.await_args.kwargs["text"])
         ctx.bot.send_message.assert_not_awaited()
         ctx.bot.send_photo.assert_not_awaited()
 
@@ -186,12 +335,12 @@ class TradeDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("SELL FOMO Token: 15.000000", limit.callback_query.message.edit_text.await_args.kwargs["text"])
         buy = callback("side_buy")
         await trade_ui.toggle_side(buy, ctx)
-        self.assertIn("BUY FOMO ($10)", buy.callback_query.message.edit_text.await_args.kwargs["text"])
+        self.assertIn("BUY FOMO: $10.00", buy.callback_query.message.edit_text.await_args.kwargs["text"])
         ctx.bot.send_message.assert_not_awaited()
         ctx.bot.send_photo.assert_not_awaited()
 
     async def test_token_preview_setting_controls_only_image(self):
-        mint = "a" * 32
+        mint = str(Pubkey.new_unique())
         token = dict(TOKEN, image="https://example.com/token.png")
         for enabled in (False, True):
             with self.subTest(enabled=enabled):
@@ -296,13 +445,13 @@ class TradeDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("token_preview_message_id", ctx.user_data)
 
     async def test_failed_preview_cleanup_keeps_previous_trade_on_new_token(self):
-        ctx, update = self.make_context("market", "buy"), text_update("a" * 32)
+        ctx, update = self.make_context("market", "buy"), text_update(str(Pubkey.new_unique()))
         ctx.user_data.update(token_preview_message_id=99, token_image="https://example.com/old.png")
         ctx.bot.delete_message.side_effect = RuntimeError("network error")
         with patch.object(trade_ui, "get_token_data", new=AsyncMock()) as token:
             await trade_ui.receive_token_address(update, ctx)
         token.assert_not_awaited()
-        self.assertEqual(ctx.user_data["mint"], "test-mint")
+        self.assertEqual(ctx.user_data["mint"], MINT)
         self.assertEqual(ctx.user_data["token_preview_message_id"], 99)
         ctx.bot.send_message.assert_not_awaited()
         ctx.bot.send_photo.assert_not_awaited()
@@ -492,7 +641,7 @@ class MissingAccountTests(unittest.IsolatedAsyncioTestCase):
                             show = trade_ui.show_market_ui if mode == "market" else trade_ui.show_limit_ui
                             await show(update, ctx)
                             text = update.callback_query.message.edit_text.await_args.kwargs["text"]
-                            expected = ("Available Balance $0.00" if side == "buy" else "SELL TOK Token: 0")
+                            expected = ("Available Balance: $0.00" if side == "buy" else "SELL TOK Token: 0")
                             if account_state == "missing":
                                 self.assertIn(expected, text)
                                 client.get_account_info.assert_awaited_once()
@@ -557,7 +706,7 @@ class MissingAccountTests(unittest.IsolatedAsyncioTestCase):
                 await trade_ui.refresh_limit_callback(update, ctx)
                 await asyncio.gather(*ctx.application.tasks)
                 text = update.callback_query.message.edit_text.await_args.kwargs["text"]
-                self.assertIn("Available Balance $0.00" if side == "buy" else "SELL TOK Token: 0", text)
+                self.assertIn("Available Balance: $0.00" if side == "buy" else "SELL TOK Token: 0", text)
                 self.assertNotIn("Could not refresh", text)
                 ctx.bot.send_message.assert_not_awaited()
         self.assertGreater(client.get_token_account_balance.await_count, 0)
