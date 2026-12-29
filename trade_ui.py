@@ -247,7 +247,7 @@ async def dashboard_header(update, context, *, balance_text=None, balance_snapsh
         f"🪙{data.get('token_name') or 'Unknown Token'} ({symbol})\n"
         f"C.A: {data.get('mint', '')}\n\n"
         f"🌐Mcap: {compact_number(data.get('mcap'))}  
-💧 Liq.: {compact_number(data.get('liquidity'))}\n\n"
+        f"💧Liq.: {compact_number(data.get('liquidity'))}\n\n"
     )
     if side == "buy":
         selected = str(data.get("selected_amt", "$5"))
