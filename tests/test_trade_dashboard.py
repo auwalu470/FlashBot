@@ -192,6 +192,40 @@ class TradeDashboardTests(unittest.IsolatedAsyncioTestCase):
             sell.assert_not_awaited()
             self.assertIn("Unable to read token balance", confirm.callback_query.edit_message_text.await_args.args[0])
 
+    async def test_market_sell_rounds_raw_amount_down_exactly(self):
+        cases = (
+            (9_007_199_254_740_995, "100%", 9_007_199_254_740_995),
+            (2**64 - 1, "25%", 4_611_686_018_427_387_903),
+            (2**64 - 1, "12.5%", 2_305_843_009_213_693_951),
+            (2**64 - 1, "0.1%", 18_446_744_073_709_551),
+            (101, "33.3%", 33),
+            (1_000, "0.1%", 1),
+        )
+        for balance, percentage, expected in cases:
+            with self.subTest(balance=balance, percentage=percentage):
+                ctx, menu = self.make_context("market", "sell"), callback()
+                ctx.user_data["selected_amt"] = percentage
+                with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(
+                    return_value={**BALANCE, "raw_amount": balance}
+                )), patch.object(trade_ui, "sell_to_usdc", new=AsyncMock(
+                    return_value={"success": True, "signature": "test"}
+                )) as sell:
+                    await trade_ui.show_market_ui(menu, ctx)
+                    await trade_ui.confirm_trade(callback("confirm_market"), ctx)
+                sell.assert_awaited_once_with(1, MINT, expected)
+
+    async def test_market_sell_rejects_fraction_of_one_raw_unit(self):
+        ctx, menu = self.make_context("market", "sell"), callback()
+        ctx.user_data["selected_amt"] = "0.1%"
+        with patch.object(trade_ui, "get_token_balance_info", new=AsyncMock(
+            return_value={**BALANCE, "raw_amount": 3}
+        )), patch.object(trade_ui, "sell_to_usdc", new=AsyncMock()) as sell:
+            await trade_ui.show_market_ui(menu, ctx)
+            confirm = callback("confirm_market")
+            await trade_ui.confirm_trade(confirm, ctx)
+        sell.assert_not_awaited()
+        self.assertIn("Sell amount is too small", confirm.callback_query.edit_message_text.await_args.args[0])
+
     async def test_market_confirmation_is_consumed_before_answer(self):
         ctx, menu = self.make_context("market", "sell"), callback()
         ctx.user_data["selected_amt"] = "25%"

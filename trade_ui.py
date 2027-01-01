@@ -1579,7 +1579,8 @@ async def confirm_trade(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
                     "❌ No token balance available in your wallet."
                 )
                 return ConversationHandler.END
-            amount_tokens = int(token_balance * sell_pct / 100)
+            numerator, denominator = Decimal(str(sell_pct)).as_integer_ratio()
+            amount_tokens = token_balance * numerator // (denominator * 100)
 
             if amount_tokens <= 0:
                 raise ValueError("Sell amount is too small.")
