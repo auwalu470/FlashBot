@@ -22,6 +22,9 @@ REFERRAL_SHARE_BPS = 2000      # 20% of fee to referrer
 
 # Database
 DB_PATH = os.getenv("DB_PATH", "flashbot.db")
+POSTGRES_DSN = os.getenv("FLASHBOT_POSTGRES_DSN")
+POSTGRES_POOL_MIN_SIZE = int(os.getenv("POSTGRES_POOL_MIN_SIZE", "1"))
+POSTGRES_POOL_MAX_SIZE = int(os.getenv("POSTGRES_POOL_MAX_SIZE", "10"))
 
 # Jupiter Trigger V2
 JUPITER_API_KEY = os.getenv("JUPITER_API_KEY", "")
